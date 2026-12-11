@@ -1,0 +1,214 @@
+//! SQLite local con migraciones por `PRAGMA user_version` (ADR-005).
+
+use rusqlite::Connection;
+use std::fs::{self, DirBuilder, OpenOptions};
+use std::io;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::Duration;
+
+/// Migraciones en orden; la N-ésima deja `user_version = N`. Solo se añaden al final.
+const MIGRATIONS: &[&str] = &[
+    // 1: servidores (spec 7.1). Alias de ~/.ssh/config **o** host/puerto/usuario.
+    "CREATE TABLE servers (
+        id          INTEGER PRIMARY KEY,
+        name        TEXT NOT NULL UNIQUE,
+        ssh_alias   TEXT,
+        host        TEXT,
+        port        INTEGER CHECK (port BETWEEN 1 AND 65535),
+        user        TEXT,
+        environment TEXT NOT NULL DEFAULT 'development'
+                    CHECK (environment IN ('development', 'staging', 'production')),
+        favorite    INTEGER NOT NULL DEFAULT 0,
+        notes       TEXT NOT NULL DEFAULT '',
+        created_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+        CHECK ((ssh_alias IS NULL) <> (host IS NULL))
+    ) STRICT;",
+];
+
+#[derive(Debug, thiserror::Error)]
+pub enum DbError {
+    #[error(transparent)]
+    Sqlite(#[from] rusqlite::Error),
+    #[error(transparent)]
+    Io(#[from] io::Error),
+}
+
+pub struct Db(#[expect(dead_code, reason = "lo usa el CRUD de servidores")] Mutex<Connection>);
+
+impl Db {
+    /// Abre (o crea) `dir/hangar.db` y aplica las migraciones pendientes.
+    pub fn open(dir: &Path) -> Result<Self, DbError> {
+        open_with(dir, MIGRATIONS).map(|c| Self(Mutex::new(c)))
+    }
+}
+
+fn open_with(dir: &Path, migrations: &[&str]) -> Result<Connection, DbError> {
+    DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+    let path = dir.join("hangar.db");
+    // SQLite crea -wal y -shm con los permisos de la base.
+    create_private(&path)?;
+    let mut c = Connection::open(&path)?;
+    c.busy_timeout(Duration::from_secs(5))?;
+    c.pragma_update(None, "foreign_keys", true)?;
+    let _: String = c.pragma_update_and_check(None, "journal_mode", "WAL", |r| r.get(0))?;
+
+    let current: u32 = c.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    let current = current as usize;
+    if current >= migrations.len() {
+        return Ok(c);
+    }
+    if current > 0 {
+        let bak = dir.join(format!("hangar.db.bak-v{current}"));
+        let _ = fs::remove_file(&bak); // de un intento anterior en la misma versión
+        create_private(&bak)?; // VACUUM INTO admite un archivo vacío
+        let bak = bak
+            .to_str()
+            .ok_or_else(|| io::Error::other("ruta no UTF-8"))?;
+        c.execute("VACUUM INTO ?1", [bak])?;
+    }
+    // Todas en una transacción: si una falla, la base queda en `current`.
+    let tx = c.transaction()?;
+    for (i, m) in migrations.iter().enumerate().skip(current) {
+        tx.execute_batch(m)?;
+        tx.pragma_update(None, "user_version", (i + 1) as u32)?;
+    }
+    tx.commit()?;
+    tracing::info!(
+        from = current,
+        to = migrations.len(),
+        "base de datos migrada"
+    );
+    Ok(c)
+}
+
+/// Crea el archivo con 0600 si no existe y corrige los permisos si ya existía.
+fn create_private(path: &Path) -> io::Result<()> {
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(path)?;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    struct TempDir(PathBuf);
+    impl TempDir {
+        fn new(tag: &str) -> Self {
+            let p = std::env::temp_dir().join(format!("hangar-db-{tag}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&p);
+            Self(p) // sin crear: open() debe crear el directorio
+        }
+    }
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn version(c: &Connection) -> u32 {
+        c.pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap()
+    }
+
+    fn baks(dir: &Path) -> Vec<String> {
+        let mut v: Vec<_> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .filter(|n| n.contains(".bak"))
+            .collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn base_nueva_aplica_migraciones_sin_copia() {
+        let t = TempDir::new("nueva");
+        let c = open_with(&t.0, MIGRATIONS).unwrap();
+        assert_eq!(version(&c), MIGRATIONS.len() as u32);
+        c.execute(
+            "INSERT INTO servers (name, ssh_alias) VALUES ('a', 'a')",
+            [],
+        )
+        .unwrap();
+        assert!(baks(&t.0).is_empty());
+    }
+
+    #[test]
+    fn reabrir_no_migra_ni_copia() {
+        let t = TempDir::new("reabrir");
+        drop(open_with(&t.0, MIGRATIONS).unwrap());
+        let c = open_with(&t.0, MIGRATIONS).unwrap();
+        assert_eq!(version(&c), MIGRATIONS.len() as u32);
+        assert!(baks(&t.0).is_empty());
+    }
+
+    #[test]
+    fn migracion_fallida_conserva_version_y_deja_copia() {
+        let t = TempDir::new("fallida");
+        drop(open_with(&t.0, &["CREATE TABLE a (x INTEGER);"]).unwrap());
+        let m = [
+            "CREATE TABLE a (x INTEGER);",
+            "CREATE TABLE b (y);",
+            "NO ES SQL",
+        ];
+        assert!(open_with(&t.0, &m).is_err());
+        let c = open_with(&t.0, &m[..1]).unwrap();
+        assert_eq!(version(&c), 1);
+        let b: i64 = c
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE name = 'b'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(b, 0, "la migración 2 debe revertirse junto con la 3");
+        assert_eq!(baks(&t.0), ["hangar.db.bak-v1"]);
+        let mode = fs::metadata(t.0.join("hangar.db.bak-v1"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
+    #[test]
+    fn permisos_0600_y_wal() {
+        let t = TempDir::new("permisos");
+        let c = open_with(&t.0, MIGRATIONS).unwrap();
+        let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&t.0), 0o700);
+        assert_eq!(mode(&t.0.join("hangar.db")), 0o600);
+        assert_eq!(mode(&t.0.join("hangar.db-wal")), 0o600);
+        let j: String = c
+            .pragma_query_value(None, "journal_mode", |r| r.get(0))
+            .unwrap();
+        assert_eq!(j, "wal");
+        let fk: i64 = c
+            .pragma_query_value(None, "foreign_keys", |r| r.get(0))
+            .unwrap();
+        assert_eq!(fk, 1);
+    }
+
+    #[test]
+    fn servidor_exige_alias_o_host_pero_no_ambos() {
+        let t = TempDir::new("check");
+        let c = open_with(&t.0, MIGRATIONS).unwrap();
+        let ins = |sql: &str| c.execute(sql, []);
+        assert!(ins("INSERT INTO servers (name) VALUES ('x')").is_err());
+        assert!(ins("INSERT INTO servers (name, ssh_alias, host) VALUES ('x', 'a', 'h')").is_err());
+        assert!(
+            ins("INSERT INTO servers (name, host, environment) VALUES ('x', 'h', 'prod')").is_err()
+        );
+        assert!(ins("INSERT INTO servers (name, host, port) VALUES ('x', 'h', 0)").is_err());
+        assert!(
+            ins("INSERT INTO servers (name, host, port, user) VALUES ('x', 'h', 22, 'u')").is_ok()
+        );
+    }
+}

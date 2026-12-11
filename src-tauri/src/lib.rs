@@ -81,6 +81,7 @@ pub fn run() {
             let guard = crate::core::logging::init(&app.path().app_log_dir()?)?;
             app.manage(guard);
             let data = app.path().app_data_dir()?;
+            app.manage(crate::core::db::Db::open(&data)?);
             let handle = app.handle().clone();
             let vpn = Vpn::new(data.join("vpn"), data.join("vpn-run"), move |s| {
                 if let Err(e) = tauri_specta::Event::emit(&s, &handle) {
