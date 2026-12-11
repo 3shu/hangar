@@ -430,6 +430,44 @@ mod tests {
         t.close(id, &pm).unwrap();
     }
 
+    /// Puerta de la Fase 1, lado Rust: 50 MB llegan completos y la cola sin confirmar
+    /// nunca supera el umbral más lo ya leído. La respuesta de la UI se mide a mano.
+    #[test]
+    fn cincuenta_mb_completos_y_acotados() {
+        const TOTAL: usize = 50_000_000;
+        let (pm, t) = (ProcessManager::default(), Terminals::default());
+        let (ch, rec) = sink();
+        let (tx, rx) = std::sync::mpsc::channel();
+        // Sin `\n`: el PTY traduce `\n` a `\r\n` y alteraría la cuenta.
+        let id = t
+            .open(
+                &pm,
+                sh(&format!("head -c {TOTAL} /dev/zero | tr '\\0' a")),
+                SIZE,
+                ch,
+                move |_| {
+                    tx.send(()).unwrap();
+                },
+            )
+            .unwrap();
+        let (mut acked, mut peak) = (0, 0);
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while rx.try_recv().is_err() {
+            assert!(Instant::now() < deadline, "timeout: {acked} bytes");
+            let total = rec.total();
+            peak = peak.max(total - acked);
+            t.ack(id, total - acked).unwrap();
+            acked = total;
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(rec.total(), TOTAL);
+        assert!(
+            peak < HIGH_WATER + BATCH_MAX + (OUT_QUEUE + 1) * READ_BUF,
+            "pico sin confirmar: {peak}"
+        );
+        t.close(id, &pm).unwrap();
+    }
+
     #[test]
     fn attach_reenvia_el_buffer_recortado() {
         let (pm, t) = (ProcessManager::default(), Terminals::default());
