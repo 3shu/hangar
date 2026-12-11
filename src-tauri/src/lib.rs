@@ -1,0 +1,63 @@
+mod core;
+
+use serde::Serialize;
+use tauri::Manager;
+use tauri_specta::{Builder, collect_commands};
+
+pub use crate::core::error::{AppError, AppResult};
+
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AppInfo {
+    pub name: String,
+    pub version: String,
+}
+
+#[tauri::command]
+fn app_info(app: tauri::AppHandle) -> AppInfo {
+    let pkg = app.package_info();
+    AppInfo {
+        name: pkg.name.clone(),
+        version: pkg.version.to_string(),
+    }
+}
+
+const BINDINGS_PATH: &str = "../src/bindings/index.ts";
+
+fn specta_builder() -> Builder<tauri::Wry> {
+    Builder::<tauri::Wry>::new()
+        .commands(collect_commands![app_info])
+        .typ::<AppError>()
+}
+
+fn export_bindings(builder: &Builder<tauri::Wry>) -> Result<(), Box<dyn std::error::Error>> {
+    builder.export(specta_typescript::Typescript::default(), BINDINGS_PATH)?;
+    Ok(())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let builder = specta_builder();
+    #[cfg(debug_assertions)]
+    export_bindings(&builder).expect("no se pudieron exportar los bindings");
+
+    tauri::Builder::default()
+        .invoke_handler(builder.invoke_handler())
+        .setup(move |app| {
+            let guard = crate::core::logging::init(&app.path().app_log_dir()?)?;
+            app.manage(guard);
+            tracing::info!(version = %app.package_info().version, "Hangar iniciado");
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    /// Regenera `src/bindings`. CI falla si el archivo cambia sin commitear.
+    #[test]
+    fn export_bindings() {
+        super::export_bindings(&super::specta_builder()).unwrap();
+    }
+}
