@@ -1,4 +1,5 @@
 mod core;
+mod features;
 
 use serde::Serialize;
 use tauri::Manager;
