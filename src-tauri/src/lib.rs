@@ -5,6 +5,7 @@ use tauri::Manager;
 use tauri_specta::{Builder, collect_commands};
 
 pub use crate::core::error::{AppError, AppResult};
+use crate::core::process::ProcessManager;
 
 #[derive(Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -42,6 +43,7 @@ pub fn run() {
     export_bindings(&builder).expect("no se pudieron exportar los bindings");
 
     tauri::Builder::default()
+        .manage(ProcessManager::default())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             let guard = crate::core::logging::init(&app.path().app_log_dir()?)?;
@@ -49,8 +51,13 @@ pub fn run() {
             tracing::info!(version = %app.package_info().version, "Hangar iniciado");
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                app.state::<ProcessManager>().shutdown_all();
+            }
+        });
 }
 
 #[cfg(test)]

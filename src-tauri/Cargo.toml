@@ -24,6 +24,7 @@ serde_json = "1"
 tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
 specta = { version = "=2.0.0-rc.29", features = ["derive"] }
 specta-typescript = "=0.0.16"
+libc = "0.2.191"
 thiserror = "2.0.21"
 tracing = "0.1.44"
 tracing-appender = "0.2.5"
