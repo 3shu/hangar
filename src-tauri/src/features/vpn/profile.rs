@@ -183,7 +183,7 @@ pub fn parse(text: &str) -> Result<Profile, ProfileError> {
 
 /// Separa por espacios respetando comillas dobles (con `\` de escape) y simples,
 /// como el lector de configuración de OpenVPN. `None` si hay comillas sin cerrar.
-fn tokenize(s: &str) -> Option<Vec<String>> {
+pub(super) fn tokenize(s: &str) -> Option<Vec<String>> {
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut in_token = false;
