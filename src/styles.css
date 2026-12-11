@@ -1,0 +1,59 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: #1e1e1e;
+  color: #ddd;
+  font-family: system-ui, sans-serif;
+}
+.app,
+.workspace {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px 0;
+  background: #2a2a2a;
+  font-size: 12px;
+}
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 5px 5px 0 0;
+  cursor: default;
+  color: #aaa;
+}
+.tab.active {
+  background: #1e1e1e;
+  color: #eee;
+}
+.tab-label.exited {
+  text-decoration: line-through;
+}
+.tabs button {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 14px;
+  padding: 0 4px;
+}
+.error {
+  margin: 4px 8px;
+  color: #f88;
+}
+.term-area {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 0 0 6px;
+}
+.term-host {
+  height: 100%;
+}

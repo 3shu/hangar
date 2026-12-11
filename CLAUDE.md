@@ -14,7 +14,7 @@ Tauri 2 · React + TypeScript (Vite, pnpm) · Rust + Tokio · tauri-specta (tipo
 
 ## Verificación (obligatoria antes de cada commit)
 ```sh
-pnpm typecheck && pnpm build
+pnpm typecheck && pnpm test && pnpm build
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 git diff --exit-code src/bindings   # si cambió, commitear los bindings regenerados
 ```
