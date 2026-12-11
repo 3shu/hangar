@@ -63,6 +63,10 @@ export const en = {
   serverEffective: "Effective config",
   serverDelete: "Delete",
   serverDeleteConfirm: "Delete from inventory",
+  serverImport: "Import from ~/.ssh/config",
+  serverImportNone: "No new aliases in ~/.ssh/config",
+  serverImportDo: (n: number) => `Import ${n}`,
+  serverImported: (n: number) => `${n} imported`,
   serverDeleteHint: "Only removes it from Hangar; no file is touched (keys or ~/.ssh/config).",
 };
 

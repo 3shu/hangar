@@ -536,8 +536,8 @@ Estado: `[x]` hecho, `[ ]` pendiente. Se actualiza en cada PR.
 
 ### Fase 3. Servidores y terminal SSH (3 semanas)
 
-- [ ] SQLite, migraciones y repositorios de datos.
-- [ ] CRUD de servidores, importación de alias, `ssh -G`.
+- [x] SQLite, migraciones y repositorios de datos.
+- [x] CRUD de servidores, importación de alias, `ssh -G`.
 - [ ] Registro de llaves `.pem` (referencia o importación, verificación de permisos, `IdentitiesOnly`).
 - [ ] Comprobación de conectividad y política de VPN.
 - [ ] Terminal SSH sobre el PTY, ControlMaster, `ServerAliveInterval`.

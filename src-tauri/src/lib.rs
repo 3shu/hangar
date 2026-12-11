@@ -62,6 +62,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             servers::server_update,
             servers::server_delete,
             servers::server_effective_config,
+            servers::server_ssh_aliases,
         ])
         .events(collect_events![TerminalExited, VpnStatus])
         .typ::<AppError>()

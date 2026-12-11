@@ -30,6 +30,8 @@ export function ServerPanel() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [effective, setEffective] = useState<EffectiveConfig_Serialize | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Alias de ~/.ssh/config sin importar y los marcados.
+  const [importing, setImporting] = useState<{ aliases: string[]; picked: string[] } | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -90,14 +92,58 @@ export function ServerPanel() {
     }
   };
 
+  const startImport = async () => {
+    setEditing(null);
+    setNotice(null);
+    try {
+      const aliases = await commands.serverSshAliases();
+      setImporting({ aliases, picked: aliases });
+    } catch (e) {
+      setNotice(t.error(message(e)));
+    }
+  };
+
+  const toggle = (a: string) =>
+    setImporting(
+      (i) => i && { ...i, picked: i.picked.includes(a) ? i.picked.filter((x) => x !== a) : [...i.picked, a] },
+    );
+
+  const doImport = async () => {
+    if (!importing) return;
+    // Uno a uno: un alias que falla (nombre repetido, inválido) no frena al resto.
+    const failed: string[] = [];
+    for (const alias of importing.picked) {
+      await commands
+        .serverCreate(toInput({ ...emptyForm, name: alias, alias })!)
+        .catch((e) => failed.push(`${alias}: ${message(e)}`));
+    }
+    setImporting(null);
+    await refresh();
+    setNotice(
+      failed.length ? t.error(failed.join("; ")) : t.serverImported(importing.picked.length),
+    );
+  };
+
   const f = editing?.form;
   return (
     <aside className="servers">
       <header>
         <span>{t.servers}</span>
-        <button onClick={() => open(null, emptyForm)} title={t.serverAdd} aria-label={t.serverAdd}>
-          +
-        </button>
+        <span>
+          <button onClick={startImport} title={t.serverImport} aria-label={t.serverImport}>
+            ⤓
+          </button>
+          <button
+            onClick={() => {
+              setImporting(null);
+              open(null, emptyForm);
+            }}
+            title={t.serverAdd}
+            aria-label={t.serverAdd}
+          >
+            +
+          </button>
+        </span>
       </header>
       <ul>
         {servers.length === 0 && <li className="empty">{t.serverNone}</li>}
@@ -117,6 +163,28 @@ export function ServerPanel() {
           </li>
         ))}
       </ul>
+
+      {importing && (
+        <div className="server-form">
+          {importing.aliases.length === 0 ? (
+            <p className="notice">{t.serverImportNone}</p>
+          ) : (
+            importing.aliases.map((a) => (
+              <label key={a} className="inline">
+                <input type="checkbox" checked={importing.picked.includes(a)} onChange={() => toggle(a)} /> {a}
+              </label>
+            ))
+          )}
+          <div className="row">
+            {importing.aliases.length > 0 && (
+              <button onClick={doImport} disabled={importing.picked.length === 0}>
+                {t.serverImportDo(importing.picked.length)}
+              </button>
+            )}
+            <button onClick={() => setImporting(null)}>{t.cancel}</button>
+          </div>
+        </div>
+      )}
 
       {f && (
         <form

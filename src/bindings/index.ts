@@ -47,6 +47,8 @@ export const commands = {
 	serverDelete: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("server_delete", { id }, options),
 	/** Configuración efectiva según `ssh -G` (no se guarda). */
 	serverEffectiveConfig: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<EffectiveConfig_Serialize>("server_effective_config", { id }, options),
+	/** Alias de `~/.ssh/config` que aún no son servidores, para importarlos. */
+	serverSshAliases: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("server_ssh_aliases", undefined, options),
 };
 
 /** Events */

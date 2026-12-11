@@ -62,5 +62,9 @@ export const es: Messages = {
   serverEffective: "Configuración efectiva",
   serverDelete: "Borrar",
   serverDeleteConfirm: "Borrar del inventario",
+  serverImport: "Importar de ~/.ssh/config",
+  serverImportNone: "No hay alias nuevos en ~/.ssh/config",
+  serverImportDo: (n) => `Importar ${n}`,
+  serverImported: (n) => `${n} importados`,
   serverDeleteHint: "Solo lo quita de Hangar; no se toca ningún archivo (llaves ni ~/.ssh/config).",
 };
