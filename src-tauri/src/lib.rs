@@ -9,6 +9,7 @@ use tauri_specta::{Builder, collect_commands, collect_events};
 pub use crate::core::error::{AppError, AppResult};
 use crate::core::locale::UiLanguage;
 use crate::core::process::ProcessManager;
+use crate::features::servers;
 use crate::features::terminal::{self, TerminalExited, session::Terminals};
 use crate::features::vpn::{self, service::Vpn, service::VpnStatus};
 
@@ -56,6 +57,11 @@ fn specta_builder() -> Builder<tauri::Wry> {
             vpn::vpn_delete,
             vpn::vpn_has_credentials,
             vpn::vpn_forget_credentials,
+            servers::server_list,
+            servers::server_create,
+            servers::server_update,
+            servers::server_delete,
+            servers::server_effective_config,
         ])
         .events(collect_events![TerminalExited, VpnStatus])
         .typ::<AppError>()

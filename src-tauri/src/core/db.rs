@@ -5,7 +5,7 @@ use std::fs::{self, DirBuilder, OpenOptions};
 use std::io;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 /// Migraciones en orden; la N-ésima deja `user_version = N`. Solo se añaden al final.
@@ -35,13 +35,27 @@ pub enum DbError {
     Io(#[from] io::Error),
 }
 
-pub struct Db(#[expect(dead_code, reason = "lo usa el CRUD de servidores")] Mutex<Connection>);
+pub struct Db(Mutex<Connection>);
 
 impl Db {
     /// Abre (o crea) `dir/hangar.db` y aplica las migraciones pendientes.
     pub fn open(dir: &Path) -> Result<Self, DbError> {
         open_with(dir, MIGRATIONS).map(|c| Self(Mutex::new(c)))
     }
+
+    /// Un solo escritor (ADR-005). Un pánico con la conexión tomada no la corrompe:
+    /// SQLite revierte la transacción abierta, así que el envenenamiento se ignora.
+    pub fn conn(&self) -> MutexGuard<'_, Connection> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Base en memoria con todas las migraciones, para las pruebas de otros módulos.
+#[cfg(test)]
+pub fn test_conn() -> Connection {
+    let mut c = Connection::open_in_memory().unwrap();
+    migrate(&mut c, MIGRATIONS, 0).unwrap();
+    c
 }
 
 fn open_with(dir: &Path, migrations: &[&str]) -> Result<Connection, DbError> {
@@ -69,19 +83,23 @@ fn open_with(dir: &Path, migrations: &[&str]) -> Result<Connection, DbError> {
             .ok_or_else(|| io::Error::other("ruta no UTF-8"))?;
         c.execute("VACUUM INTO ?1", [bak])?;
     }
-    // Todas en una transacción: si una falla, la base queda en `current`.
-    let tx = c.transaction()?;
-    for (i, m) in migrations.iter().enumerate().skip(current) {
-        tx.execute_batch(m)?;
-        tx.pragma_update(None, "user_version", (i + 1) as u32)?;
-    }
-    tx.commit()?;
+    migrate(&mut c, migrations, current)?;
     tracing::info!(
         from = current,
         to = migrations.len(),
         "base de datos migrada"
     );
     Ok(c)
+}
+
+/// Todas en una transacción: si una falla, la base queda en `current`.
+fn migrate(c: &mut Connection, migrations: &[&str], current: usize) -> rusqlite::Result<()> {
+    let tx = c.transaction()?;
+    for (i, m) in migrations.iter().enumerate().skip(current) {
+        tx.execute_batch(m)?;
+        tx.pragma_update(None, "user_version", (i + 1) as u32)?;
+    }
+    tx.commit()
 }
 
 /// Crea el archivo con 0600 si no existe y corrige los permisos si ya existía.

@@ -40,6 +40,13 @@ export const commands = {
 	vpnHasCredentials: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("vpn_has_credentials", { id }, options),
 	/** Borra de Keychain las credenciales del perfil; el perfil se conserva. */
 	vpnForgetCredentials: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("vpn_forget_credentials", { id }, options),
+	serverList: (options?: InvokeOptions) => __TAURI_INVOKE<Server_Serialize[]>("server_list", undefined, options),
+	serverCreate: (input: ServerInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Server_Serialize>("server_create", { input }, options),
+	serverUpdate: (id: number, input: ServerInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Server_Serialize>("server_update", { id, input }, options),
+	/** Borra el servidor del inventario. Ningún archivo del usuario se toca. */
+	serverDelete: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("server_delete", { id }, options),
+	/** Configuración efectiva según `ssh -G` (no se guarda). */
+	serverEffectiveConfig: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<EffectiveConfig_Serialize>("server_effective_config", { id }, options),
 };
 
 /** Events */
@@ -98,6 +105,26 @@ export type AppInfo = {
 	version: string,
 };
 
+export type EffectiveConfig = EffectiveConfig_Serialize | EffectiveConfig_Deserialize;
+
+export type EffectiveConfig_Deserialize = {
+	hostname: string,
+	user: string,
+	port: number,
+	identityFiles: string[],
+	proxyJump?: string | null,
+};
+
+export type EffectiveConfig_Serialize = {
+	hostname: string,
+	user: string,
+	port: number,
+	identityFiles: string[],
+	proxyJump: string | null,
+};
+
+export type Environment = "development" | "staging" | "production";
+
 export type ImportResult = ImportResult_Serialize | ImportResult_Deserialize;
 
 export type ImportResult_Deserialize = {
@@ -111,6 +138,52 @@ export type ImportResult_Serialize = {
 	/**  Archivo de credenciales en texto plano del original, para ofrecer migrarlo. */
 	credentialsFile: string | null,
 };
+
+export type Server = Server_Serialize | Server_Deserialize;
+
+export type ServerInput = ServerInput_Serialize | ServerInput_Deserialize;
+
+export type ServerInput_Deserialize = {
+	name: string,
+	target: Target_Deserialize,
+	environment: Environment,
+	favorite: boolean,
+	notes: string,
+};
+
+export type ServerInput_Serialize = {
+	name: string,
+	target: Target_Serialize,
+	environment: Environment,
+	favorite: boolean,
+	notes: string,
+};
+
+export type Server_Deserialize = {
+	id: number,
+} & ServerInput_Deserialize;
+
+export type Server_Serialize = {
+	id: number,
+} & ServerInput_Serialize;
+
+/**
+ *  Cómo se llega al servidor: un alias de `~/.ssh/config` (la configuración vive
+ *  allí y se lee con `ssh -G`) o host/puerto/usuario explícitos.
+ */
+export type Target = Target_Serialize | Target_Deserialize;
+
+/**
+ *  Cómo se llega al servidor: un alias de `~/.ssh/config` (la configuración vive
+ *  allí y se lee con `ssh -G`) o host/puerto/usuario explícitos.
+ */
+export type Target_Deserialize = { kind: "alias"; alias: string } | { kind: "host"; host: string; port?: number | null; user?: string | null };
+
+/**
+ *  Cómo se llega al servidor: un alias de `~/.ssh/config` (la configuración vive
+ *  allí y se lee con `ssh -G`) o host/puerto/usuario explícitos.
+ */
+export type Target_Serialize = { kind: "alias"; alias: string } | { kind: "host"; host: string; port: number | null; user: string | null };
 
 /**  El proceso de la sesión cerró el PTY. La salida se conserva hasta `terminal_close`. */
 export type TerminalExited = {
