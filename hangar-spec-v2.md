@@ -497,58 +497,61 @@ Se recomienda incluir en `CLAUDE.md`:
 
 ## 13. Roadmap reordenado
 
+Estado: `[x]` hecho, `[ ]` pendiente. Se actualiza en cada PR.
+
 **Supuesto:** 10 a 15 horas semanales. **Estimación total:** 5 a 7 meses (20 a 28 semanas). Cada fase termina con una **puerta de salida**: si no se cumple, no se avanza.
 
-### Fase 0. Preparación (1-2 semanas)
+### Fase 0. Preparación (1-2 semanas) ✅
 
--   Repositorio, `CLAUDE.md`, toolchain (Rust, Node, pnpm), proyecto Tauri 2 + React + TypeScript.
--   CI inicial, `tracing`, tipo de error común, generación de tipos con `tauri-specta` o `ts-rs`.
--   `.gitignore` y hook de pre-commit contra secretos (`*.pem`, `*.ovpn`).
--   Decisión de identidad de firma y cuenta de Apple Developer.
+- [x] Repositorio, `CLAUDE.md`, toolchain (Rust, Node, pnpm), proyecto Tauri 2 + React + TypeScript.
+- [x] CI inicial, `tracing`, tipo de error común, generación de tipos con `tauri-specta` o `ts-rs`.
+- [x] `.gitignore` y hook de pre-commit contra secretos (`*.pem`, `*.ovpn`).
+- [x] Decisión de identidad de firma (ADR-008).
+- [ ] Cuenta de Apple Developer (antes de la Fase 2, ver ADR-008).
 
-**Puerta:** la aplicación abre, un comando Rust devuelve un tipo generado a React y CI está en verde.
+- [x] **Puerta:** la aplicación abre, un comando Rust devuelve un tipo generado a React y CI está en verde.
 
-### Fase 1. Spike A: terminal local y ProcessManager (3 semanas)
+### Fase 1. Spike A: terminal local y ProcessManager (3 semanas) 🟡 en curso
 
--   ProcessManager mínimo (inicio, terminación ordenada, limpieza).
--   PTY local con `portable-pty`, hilos de lectura/escritura, canales acotados.
--   xterm.js + FitAddon, resize con debounce, múltiples sesiones en pestañas.
--   Streaming con batching y control de flujo (6.2).
--   Prueba de salida masiva y de cierre sin procesos huérfanos.
--   BinaryResolver y entorno del PTY.
+- [x] ProcessManager mínimo (inicio, terminación ordenada, limpieza).
+- [x] PTY local con `portable-pty`, hilos de lectura/escritura, canales acotados.
+- [x] xterm.js + FitAddon, resize con debounce, múltiples sesiones en pestañas.
+- [x] Streaming con batching y control de flujo (6.2).
+- [x] Prueba de salida masiva y de cierre sin procesos huérfanos.
+- [x] BinaryResolver y entorno del PTY.
 
-**Puerta:** tres terminales simultáneas, 50 MB de salida sin bloquear la UI, resize correcto, cierre sin procesos huérfanos.
+- [ ] **Puerta:** tres terminales simultáneas, 50 MB de salida sin bloquear la UI, resize correcto, cierre sin procesos huérfanos.
 
 ### Fase 2. Spike B: VPN con privilegios (3-4 semanas)
 
--   Parser y validación de `.ovpn`, e importación con copia de archivos referenciados (7.6).
--   Prototipo de conexión con elevación por diálogo (opción C) y `--management`.
--   Máquina de estados (desconectado, conectando, conectado, reconectando, error).
--   Credenciales en Keychain entregadas por la interfaz de gestión.
--   Reconciliación al iniciar y detección de caída.
--   **ADR:** elección entre helper A, B o mantener C para uso personal.
--   Implementación del helper elegido si es A o B.
+- [ ] Parser y validación de `.ovpn`, e importación con copia de archivos referenciados (7.6).
+- [ ] Prototipo de conexión con elevación por diálogo (opción C) y `--management`.
+- [ ] Máquina de estados (desconectado, conectando, conectado, reconectando, error).
+- [ ] Credenciales en Keychain entregadas por la interfaz de gestión.
+- [ ] Reconciliación al iniciar y detección de caída.
+- [ ] **ADR:** elección entre helper A, B o mantener C para uso personal.
+- [ ] Implementación del helper elegido si es A o B.
 
 **Puerta:** conectar y desconectar una VPN real, detectar caída en menos de 5 s, sin credenciales en disco, ADR firmado.
 
 ### Fase 3. Servidores y terminal SSH (3 semanas)
 
--   SQLite, migraciones y repositorios de datos.
--   CRUD de servidores, importación de alias, `ssh -G`.
--   Registro de llaves `.pem` (referencia o importación, verificación de permisos, `IdentitiesOnly`).
--   Comprobación de conectividad y política de VPN.
--   Terminal SSH sobre el PTY, ControlMaster, `ServerAliveInterval`.
--   Flujo de primera conexión (host key) en terminal.
--   Distinción visual por ambiente.
--   Suspensión/reactivación (R8).
+- [ ] SQLite, migraciones y repositorios de datos.
+- [ ] CRUD de servidores, importación de alias, `ssh -G`.
+- [ ] Registro de llaves `.pem` (referencia o importación, verificación de permisos, `IdentitiesOnly`).
+- [ ] Comprobación de conectividad y política de VPN.
+- [ ] Terminal SSH sobre el PTY, ControlMaster, `ServerAliveInterval`.
+- [ ] Flujo de primera conexión (host key) en terminal.
+- [ ] Distinción visual por ambiente.
+- [ ] Suspensión/reactivación (R8).
 
 **Puerta:** abrir una sesión SSH real contra el contenedor `sshd` y un servidor real, respetando `known_hosts`, con estado correcto tras suspender el equipo.
 
 ### Fase 4. Túneles y transferencias (3 semanas)
 
--   Túneles `-L`/`-R`/`-D` con ProcessManager.
--   rsync upload/download, progreso, cancelación, historial.
--   Validación de rutas y destinos.
+- [ ] Túneles `-L`/`-R`/`-D` con ProcessManager.
+- [ ] rsync upload/download, progreso, cancelación, historial.
+- [ ] Validación de rutas y destinos.
 
 **Puerta:** transferencia con progreso y cancelación limpia; túnel a una base de datos funcionando; ninguna pérdida de procesos.
 
@@ -567,20 +570,20 @@ Flujo completo:
 
 ### Fase 6. Repositorios, Menu Bar y Launcher (3-4 semanas)
 
--   Registro y escaneo de repositorios, estado, fetch/pull/push, abrir en VS Code y terminal.
--   Tray, ventana compacta, política de activación de macOS (aplicación de barra de menú) y plugin de instancia única.
--   Atajo global (`⌘ + Shift + K`, configurable) y ventana de launcher precalentada.
--   Búsqueda de servidores, proyectos y acciones.
+- [ ] Registro y escaneo de repositorios, estado, fetch/pull/push, abrir en VS Code y terminal.
+- [ ] Tray, ventana compacta, política de activación de macOS (aplicación de barra de menú) y plugin de instancia única.
+- [ ] Atajo global (`⌘ + Shift + K`, configurable) y ventana de launcher precalentada.
+- [ ] Búsqueda de servidores, proyectos y acciones.
 
 **Puerta:** el launcher cumple el presupuesto de apertura; el menú permite conectar la VPN y abrir una sesión sin abrir el dashboard.
 
 ### Fase 7. Activity Center, estabilización y empaquetado (3-4 semanas)
 
--   Activity Center con redacción y retención.
--   Exportación/importación de configuración.
--   Pruebas de integración completas, pruebas de redacción de secretos, endurecimiento de capacidades Tauri.
--   Firma, notarización, actualizador.
--   Uso diario real durante al menos una semana, con registro de fallos.
+- [ ] Activity Center con redacción y retención.
+- [ ] Exportación/importación de configuración.
+- [ ] Pruebas de integración completas, pruebas de redacción de secretos, endurecimiento de capacidades Tauri.
+- [ ] Firma, notarización, actualizador.
+- [ ] Uso diario real durante al menos una semana, con registro de fallos.
 
 **Puerta:** todos los criterios de la sección 14 se cumplen.
 
