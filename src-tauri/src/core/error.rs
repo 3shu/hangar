@@ -7,6 +7,8 @@ use serde::Serialize;
 pub enum AppError {
     #[error("{0}")]
     Internal(String),
+    #[error("argumento inválido: {0}")]
+    InvalidArgument(String),
 }
 
 pub type AppResult<T> = Result<T, AppError>;

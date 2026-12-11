@@ -1,10 +1,14 @@
 mod core;
+mod features;
 
 use serde::Serialize;
 use tauri::Manager;
-use tauri_specta::{Builder, collect_commands};
+use tauri_specta::{Builder, collect_commands, collect_events};
 
 pub use crate::core::error::{AppError, AppResult};
+use crate::core::locale::UiLanguage;
+use crate::core::process::ProcessManager;
+use crate::features::terminal::{self, TerminalExited, session::Terminals};
 
 #[derive(Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -22,11 +26,27 @@ fn app_info(app: tauri::AppHandle) -> AppInfo {
     }
 }
 
+/// Idioma de la interfaz según las preferencias del sistema (ADR-009).
+#[tauri::command]
+fn system_ui_language() -> UiLanguage {
+    crate::core::locale::ui_language(&crate::core::locale::preferred_languages())
+}
+
 const BINDINGS_PATH: &str = "../src/bindings/index.ts";
 
 fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
-        .commands(collect_commands![app_info])
+        .commands(collect_commands![
+            app_info,
+            system_ui_language,
+            terminal::terminal_open,
+            terminal::terminal_write,
+            terminal::terminal_resize,
+            terminal::terminal_ack,
+            terminal::terminal_attach,
+            terminal::terminal_close,
+        ])
+        .events(collect_events![TerminalExited])
         .typ::<AppError>()
 }
 
@@ -42,15 +62,23 @@ pub fn run() {
     export_bindings(&builder).expect("no se pudieron exportar los bindings");
 
     tauri::Builder::default()
+        .manage(ProcessManager::default())
+        .manage(Terminals::default())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
+            builder.mount_events(app)?;
             let guard = crate::core::logging::init(&app.path().app_log_dir()?)?;
             app.manage(guard);
             tracing::info!(version = %app.package_info().version, "Hangar iniciado");
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                app.state::<ProcessManager>().shutdown_all();
+            }
+        });
 }
 
 #[cfg(test)]
