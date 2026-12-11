@@ -86,6 +86,7 @@ pub fn run() {
                 }
             });
             vpn.reconcile();
+            vpn.watch_network();
             app.manage(vpn);
             tracing::info!(version = %app.package_info().version, "Hangar iniciado");
             Ok(())

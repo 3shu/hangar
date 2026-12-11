@@ -17,6 +17,7 @@ use serde::Serialize;
 use super::management::{self, Event, VpnState};
 use super::profile;
 use crate::platform::keychain::{self, KeychainError};
+use crate::platform::network::{self, Fingerprint};
 
 /// Servicio de Keychain; la cuenta es el id del perfil.
 const KEYCHAIN_SERVICE: &str = "dev.hangar.app.vpn";
@@ -301,6 +302,42 @@ impl Vpn {
             .spawn(move || run_session(stream, &inner, &notify));
     }
 
+    /// Vigila la red local cada segundo (ADR-010): sin red, la VPN pasa a
+    /// reconectando; si la red vuelve o cambia, OpenVPN reconecta en el acto.
+    pub fn watch_network(&self) {
+        let (inner, notify) = (self.inner.clone(), self.notify.clone());
+        let spawned = std::thread::Builder::new()
+            .name("vpn-network".into())
+            .spawn(move || {
+                let mut prev = network::fingerprint();
+                loop {
+                    std::thread::sleep(Duration::from_secs(1));
+                    let cur = network::fingerprint();
+                    if lock(&inner).conn.is_some() {
+                        match net_action(&prev, &cur) {
+                            NetAction::Down => {
+                                set(
+                                    &inner,
+                                    &notify,
+                                    VpnState::Reconnecting,
+                                    Some("sin red".into()),
+                                );
+                            }
+                            NetAction::Restart => {
+                                tracing::info!("la red cambió: reconectando la VPN");
+                                send(&inner, "signal SIGUSR1\n");
+                            }
+                            NetAction::None => {}
+                        }
+                    }
+                    prev = cur;
+                }
+            });
+        if let Err(e) = spawned {
+            tracing::warn!(error = %e, "no se pudo vigilar la red");
+        }
+    }
+
     /// Pide a OpenVPN que termine. Sin privilegios: va por el socket de gestión.
     pub fn disconnect(&self) {
         let mut g = lock(&self.inner);
@@ -313,6 +350,23 @@ impl Vpn {
             // Aún en el diálogo de contraseña o sin sesión.
             None => tracing::info!("desconexión sin socket de gestión"),
         }
+    }
+}
+
+#[derive(Debug, PartialEq)]
+enum NetAction {
+    None,
+    /// Ya no queda ninguna interfaz con red.
+    Down,
+    /// La red volvió o cambió: el túnel actual probablemente esté muerto.
+    Restart,
+}
+
+fn net_action(prev: &Fingerprint, cur: &Fingerprint) -> NetAction {
+    match (prev.is_empty(), cur.is_empty()) {
+        (false, true) => NetAction::Down,
+        (_, false) if prev != cur => NetAction::Restart,
+        _ => NetAction::None,
     }
 }
 
@@ -386,6 +440,8 @@ fn set(inner: &Mutex<Inner>, notify: &Notify, state: VpnState, detail: Option<St
     if g.status.state == VpnState::Error && state == VpnState::Disconnected {
         return;
     }
+    // Estado y detalle de OpenVPN (nombre e IP local): sin secretos.
+    tracing::info!(?state, detail = ?detail, "estado de la VPN");
     g.status.state = state;
     g.status.detail = detail;
     notify(g.status.clone());
@@ -577,6 +633,22 @@ mod tests {
     }
 
     #[test]
+    fn acciones_ante_cambios_de_red() {
+        let wifi = vec![("en0".to_owned(), "192.168.1.20".parse().unwrap())];
+        let otra = vec![("en0".to_owned(), "10.0.0.5".parse().unwrap())];
+        let nada = Fingerprint::new();
+        assert_eq!(net_action(&wifi, &wifi), NetAction::None);
+        assert_eq!(net_action(&wifi, &nada), NetAction::Down);
+        assert_eq!(net_action(&nada, &nada), NetAction::None);
+        assert_eq!(
+            net_action(&nada, &wifi),
+            NetAction::Restart,
+            "vuelve la red"
+        );
+        assert_eq!(net_action(&wifi, &otra), NetAction::Restart, "otra red");
+    }
+
+    #[test]
     fn archivo_de_credenciales() {
         let c = Credentials::parse(b"ana\r\nCANARIO\r\n").unwrap();
         assert_eq!(
@@ -601,5 +673,63 @@ mod tests {
                 "{id}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod real_openvpn {
+    use super::*;
+
+    /// openvpn real sin túnel (`--dev null`), sin root. `cargo test -- --ignored real_openvpn`.
+    #[test]
+    #[ignore]
+    fn sigterm_externo_pasa_a_desconectado() {
+        let dir = std::env::temp_dir().join(format!("hangar-ovpn-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let sock = dir.join("m.sock");
+        let pid = dir.join("pid");
+        let Some(bin) = crate::core::binaries::resolve("openvpn", &[]) else {
+            return; // sin openvpn instalado no hay nada que probar
+        };
+        let st = Command::new(bin)
+            .args(["--dev", "null", "--management"])
+            .arg(&sock)
+            .args([
+                "unix",
+                "--management-hold",
+                "--daemon",
+                "hangar-test",
+                "--writepid",
+            ])
+            .arg(&pid)
+            .arg("--log")
+            .arg(dir.join("log"))
+            .status()
+            .unwrap();
+        assert!(st.success());
+        let v = Vpn::new(dir.clone(), dir.clone(), |_| {});
+        let stream = wait_socket(&sock).unwrap();
+        let (inner, notify) = (v.inner.clone(), v.notify.clone());
+        let t = std::thread::spawn(move || run_session(stream, &inner, &notify));
+        std::thread::sleep(Duration::from_millis(1500));
+        // Como en la prueba 1: un cambio de red reinicia OpenVPN con SIGUSR1.
+        send(&v.inner, "signal SIGUSR1\n");
+        std::thread::sleep(Duration::from_millis(2500));
+        let state_before = v.status().state;
+        let p: i32 = fs::read_to_string(&pid).unwrap().trim().parse().unwrap();
+        // SAFETY: señal a un proceso propio de la prueba.
+        unsafe { libc::kill(p, libc::SIGTERM) };
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !t.is_finished() && Instant::now() < deadline {
+            // ponytail: sondeo de 50 ms; basta para una prueba manual.
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let _ = fs::remove_dir_all(&dir);
+        assert!(
+            t.is_finished(),
+            "la sesión no terminó (antes: {state_before:?})"
+        );
+        assert_eq!(v.status().state, VpnState::Disconnected);
     }
 }

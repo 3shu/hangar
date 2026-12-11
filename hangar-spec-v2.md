@@ -522,17 +522,17 @@ Estado: `[x]` hecho, `[ ]` pendiente. Se actualiza en cada PR.
 
 - [x] **Puerta:** tres terminales simultáneas, 50 MB de salida sin bloquear la UI, resize correcto, cierre sin procesos huérfanos.
 
-### Fase 2. Spike B: VPN con privilegios (3-4 semanas) 🟡 en curso
+### Fase 2. Spike B: VPN con privilegios (3-4 semanas) ✅
 
 - [x] Parser y validación de `.ovpn`, e importación con copia de archivos referenciados (7.6).
 - [x] Prototipo de conexión con elevación por diálogo (opción C) y `--management`.
 - [x] Máquina de estados (desconectado, conectando, conectado, reconectando, error).
 - [x] Credenciales en Keychain entregadas por la interfaz de gestión.
-- [ ] Reconciliación al iniciar y detección de caída.
+- [x] Reconciliación al iniciar y detección de caída (ADR-010).
 - [x] **ADR:** elección entre helper A, B o mantener C para uso personal (ADR-001: C).
 - [x] ~~Implementación del helper elegido si es A o B.~~ No aplica (ADR-001).
 
-**Puerta:** conectar y desconectar una VPN real, detectar caída en menos de 5 s, sin credenciales en disco, ADR firmado.
+- [x] **Puerta:** conectar y desconectar una VPN real, detectar caída en menos de 5 s, sin credenciales en disco, ADR firmado.
 
 ### Fase 3. Servidores y terminal SSH (3 semanas)
 
