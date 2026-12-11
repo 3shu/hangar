@@ -9,8 +9,10 @@ if [ -n "$names" ]; then
   exit 1
 fi
 # Los patrones usan [ ] y [>] para que este archivo no se bloquee a sí mismo.
-if git diff --cached -U0 --diff-filter=ACMR | grep -E '^\+' |
-  grep -Eq 'BEGIN [A-Z ]*PRIVATE[ ]KEY|BEGIN OpenVPN Static[ ]key|<(key|tls-auth|tls-crypt|tls-crypt-v2)[>]'; then
+added() { git diff --cached -U0 --diff-filter=ACMR -- "$@" | grep -E '^\+'; }
+if added . | grep -Eq 'BEGIN [A-Z ]*PRIVATE[ ]KEY|BEGIN OpenVPN Static[ ]key' ||
+  # En un .plist la etiqueta key es normal: ahí solo aplica la línea anterior.
+  added . ':(exclude)*.plist' | grep -Eq '<(key|tls-auth|tls-crypt|tls-crypt-v2)[>]'; then
   echo "pre-commit: el diff contiene una llave privada o material de un perfil VPN" >&2
   exit 1
 fi
