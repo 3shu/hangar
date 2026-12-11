@@ -6,8 +6,15 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Orden de búsqueda tras las rutas del usuario: Homebrew primero, como en una
-/// shell típica (rsync 3.x de Homebrew antes que el del sistema, R3).
-pub const DEFAULT_DIRS: [&str; 3] = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"];
+/// shell típica (rsync 3.x de Homebrew antes que el del sistema, R3). Homebrew
+/// instala `openvpn` en `sbin` (ADR-001).
+pub const DEFAULT_DIRS: [&str; 5] = [
+    "/opt/homebrew/bin",
+    "/opt/homebrew/sbin",
+    "/usr/local/bin",
+    "/usr/local/sbin",
+    "/usr/bin",
+];
 
 /// Primer ejecutable `name` en `user_dirs` y luego en [`DEFAULT_DIRS`].
 pub fn resolve(name: &str, user_dirs: &[PathBuf]) -> Option<PathBuf> {

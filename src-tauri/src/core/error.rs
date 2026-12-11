@@ -9,6 +9,9 @@ pub enum AppError {
     Internal(String),
     #[error("argumento inválido: {0}")]
     InvalidArgument(String),
+    /// La operación necesita que el usuario confirme algo; repetirla con confirmación.
+    #[error("requiere confirmación: {0}")]
+    NeedsConfirmation(String),
 }
 
 pub type AppResult<T> = Result<T, AppError>;

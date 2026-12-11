@@ -511,7 +511,7 @@ Estado: `[x]` hecho, `[ ]` pendiente. Se actualiza en cada PR.
 
 - [x] **Puerta:** la aplicación abre, un comando Rust devuelve un tipo generado a React y CI está en verde.
 
-### Fase 1. Spike A: terminal local y ProcessManager (3 semanas) 🟡 en curso
+### Fase 1. Spike A: terminal local y ProcessManager (3 semanas) ✅
 
 - [x] ProcessManager mínimo (inicio, terminación ordenada, limpieza).
 - [x] PTY local con `portable-pty`, hilos de lectura/escritura, canales acotados.
@@ -520,19 +520,19 @@ Estado: `[x]` hecho, `[ ]` pendiente. Se actualiza en cada PR.
 - [x] Prueba de salida masiva y de cierre sin procesos huérfanos.
 - [x] BinaryResolver y entorno del PTY.
 
-- [ ] **Puerta:** tres terminales simultáneas, 50 MB de salida sin bloquear la UI, resize correcto, cierre sin procesos huérfanos.
+- [x] **Puerta:** tres terminales simultáneas, 50 MB de salida sin bloquear la UI, resize correcto, cierre sin procesos huérfanos.
 
-### Fase 2. Spike B: VPN con privilegios (3-4 semanas)
+### Fase 2. Spike B: VPN con privilegios (3-4 semanas) ✅
 
-- [ ] Parser y validación de `.ovpn`, e importación con copia de archivos referenciados (7.6).
-- [ ] Prototipo de conexión con elevación por diálogo (opción C) y `--management`.
-- [ ] Máquina de estados (desconectado, conectando, conectado, reconectando, error).
-- [ ] Credenciales en Keychain entregadas por la interfaz de gestión.
-- [ ] Reconciliación al iniciar y detección de caída.
-- [ ] **ADR:** elección entre helper A, B o mantener C para uso personal.
-- [ ] Implementación del helper elegido si es A o B.
+- [x] Parser y validación de `.ovpn`, e importación con copia de archivos referenciados (7.6).
+- [x] Prototipo de conexión con elevación por diálogo (opción C) y `--management`.
+- [x] Máquina de estados (desconectado, conectando, conectado, reconectando, error).
+- [x] Credenciales en Keychain entregadas por la interfaz de gestión.
+- [x] Reconciliación al iniciar y detección de caída (ADR-010).
+- [x] **ADR:** elección entre helper A, B o mantener C para uso personal (ADR-001: C).
+- [x] ~~Implementación del helper elegido si es A o B.~~ No aplica (ADR-001).
 
-**Puerta:** conectar y desconectar una VPN real, detectar caída en menos de 5 s, sin credenciales en disco, ADR firmado.
+- [x] **Puerta:** conectar y desconectar una VPN real, detectar caída en menos de 5 s, sin credenciales en disco, ADR firmado.
 
 ### Fase 3. Servidores y terminal SSH (3 semanas)
 
@@ -568,7 +568,7 @@ Flujo completo:
 
 **Puerta:** el flujo pasa de forma repetible, con pruebas automatizadas donde sea posible.
 
-### Fase 6. Repositorios, Menu Bar y Launcher (3-4 semanas)
+### Fase 6. Repositorios, Menu Bar y Launcher (3-4 semanas) 🟡 en curso
 
 - [ ] Registro y escaneo de repositorios, estado, fetch/pull/push, abrir en VS Code y terminal.
 - [ ] Tray, ventana compacta, política de activación de macOS (aplicación de barra de menú) y plugin de instancia única.
@@ -577,7 +577,7 @@ Flujo completo:
 
 **Puerta:** el launcher cumple el presupuesto de apertura; el menú permite conectar la VPN y abrir una sesión sin abrir el dashboard.
 
-### Fase 7. Activity Center, estabilización y empaquetado (3-4 semanas)
+### Fase 7. Activity Center, estabilización y empaquetado (3-4 semanas) 🟡 en curso
 
 - [ ] Activity Center con redacción y retención.
 - [ ] Exportación/importación de configuración.
