@@ -1,5 +1,6 @@
 mod core;
 mod features;
+mod platform;
 
 use serde::Serialize;
 use tauri::Manager;
@@ -9,6 +10,7 @@ pub use crate::core::error::{AppError, AppResult};
 use crate::core::locale::UiLanguage;
 use crate::core::process::ProcessManager;
 use crate::features::terminal::{self, TerminalExited, session::Terminals};
+use crate::features::vpn::{self, service::Vpn, service::VpnStatus};
 
 #[derive(Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -45,8 +47,15 @@ fn specta_builder() -> Builder<tauri::Wry> {
             terminal::terminal_ack,
             terminal::terminal_attach,
             terminal::terminal_close,
+            vpn::vpn_import,
+            vpn::vpn_profiles,
+            vpn::vpn_status,
+            vpn::vpn_connect,
+            vpn::vpn_disconnect,
+            vpn::vpn_save_credentials_file,
+            vpn::vpn_delete,
         ])
-        .events(collect_events![TerminalExited])
+        .events(collect_events![TerminalExited, VpnStatus])
         .typ::<AppError>()
 }
 
@@ -69,6 +78,15 @@ pub fn run() {
             builder.mount_events(app)?;
             let guard = crate::core::logging::init(&app.path().app_log_dir()?)?;
             app.manage(guard);
+            let data = app.path().app_data_dir()?;
+            let handle = app.handle().clone();
+            let vpn = Vpn::new(data.join("vpn"), data.join("vpn-run"), move |s| {
+                if let Err(e) = tauri_specta::Event::emit(&s, &handle) {
+                    tracing::warn!(error = %e, "no se pudo emitir el estado de la VPN");
+                }
+            });
+            vpn.reconcile();
+            app.manage(vpn);
             tracing::info!(version = %app.package_info().version, "Hangar iniciado");
             Ok(())
         })
@@ -77,6 +95,10 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 app.state::<ProcessManager>().shutdown_all();
+                // Salir termina la VPN (spec 6.3): va por el socket, sin privilegios.
+                if let Some(vpn) = app.try_state::<Vpn>() {
+                    vpn.disconnect();
+                }
             }
         });
 }

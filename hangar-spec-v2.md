@@ -525,9 +525,9 @@ Estado: `[x]` hecho, `[ ]` pendiente. Se actualiza en cada PR.
 ### Fase 2. Spike B: VPN con privilegios (3-4 semanas) 🟡 en curso
 
 - [x] Parser y validación de `.ovpn`, e importación con copia de archivos referenciados (7.6).
-- [ ] Prototipo de conexión con elevación por diálogo (opción C) y `--management`.
-- [ ] Máquina de estados (desconectado, conectando, conectado, reconectando, error).
-- [ ] Credenciales en Keychain entregadas por la interfaz de gestión.
+- [x] Prototipo de conexión con elevación por diálogo (opción C) y `--management`.
+- [x] Máquina de estados (desconectado, conectando, conectado, reconectando, error).
+- [x] Credenciales en Keychain entregadas por la interfaz de gestión.
 - [ ] Reconciliación al iniciar y detección de caída.
 - [x] **ADR:** elección entre helper A, B o mantener C para uso personal (ADR-001: C).
 - [x] ~~Implementación del helper elegido si es A o B.~~ No aplica (ADR-001).

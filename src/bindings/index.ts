@@ -19,11 +19,29 @@ export const commands = {
 	terminalAttach: (id: number, output: Channel<ArrayBuffer>, options?: InvokeOptions) => __TAURI_INVOKE<null>("terminal_attach", { id, output }, options),
 	/** Termina la sesión. Asíncrono: la terminación ordenada puede tardar segundos. */
 	terminalClose: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("terminal_close", { id }, options),
+	/**
+	 * Importa un `.ovpn`. Si ejecuta programas, falla con `NeedsConfirmation` hasta
+	 * repetirla con `allowScripts` (los scripts igualmente no se ejecutan: ADR-001).
+	 */
+	vpnImport: (path: string, allowScripts: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ImportResult_Serialize>("vpn_import", { path, allowScripts }, options),
+	vpnProfiles: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("vpn_profiles", undefined, options),
+	vpnStatus: (options?: InvokeOptions) => __TAURI_INVOKE<VpnStatus_Serialize>("vpn_status", undefined, options),
+	/**
+	 * Pide la contraseña de administrador (ADR-001). Sin `password` usa la de Keychain;
+	 * con `remember` la guarda allí. `otp` es para `static-challenge` y nunca se guarda.
+	 */
+	vpnConnect: (id: string, username: string | null, password: string | null, otp: string | null, remember: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("vpn_connect", { id, username, password, otp, remember }, options),
+	vpnDisconnect: (options?: InvokeOptions) => __TAURI_INVOKE<void>("vpn_disconnect", undefined, options),
+	/** Migra un archivo `auth-user-pass` a Keychain. El original no se toca. */
+	vpnSaveCredentialsFile: (id: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("vpn_save_credentials_file", { id, path }, options),
+	/** Borra la copia importada del perfil y sus credenciales en Keychain. */
+	vpnDelete: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("vpn_delete", { id }, options),
 };
 
 /** Events */
 export const events = {
 	terminalExited: makeEvent<TerminalExited, TerminalExited>("terminal-exited"),
+	vpnStatus: makeEvent<VpnStatus_Serialize, VpnStatus_Deserialize>("vpn-status"),
 };
 
 /** Built-in Tauri events */
@@ -67,11 +85,27 @@ export const tauriEvents = {
  *  Error común serializable hacia el frontend. Cada feature añade variantes
  *  (o define su propio `thiserror` y lo convierte aquí) cuando las necesite.
  */
-export type AppError = { kind: "Internal"; message: string } | { kind: "InvalidArgument"; message: string };
+export type AppError = { kind: "Internal"; message: string } | { kind: "InvalidArgument"; message: string } | 
+/**  La operación necesita que el usuario confirme algo; repetirla con confirmación. */
+{ kind: "NeedsConfirmation"; message: string };
 
 export type AppInfo = {
 	name: string,
 	version: string,
+};
+
+export type ImportResult = ImportResult_Serialize | ImportResult_Deserialize;
+
+export type ImportResult_Deserialize = {
+	id: string,
+	/**  Archivo de credenciales en texto plano del original, para ofrecer migrarlo. */
+	credentialsFile?: string | null,
+};
+
+export type ImportResult_Serialize = {
+	id: string,
+	/**  Archivo de credenciales en texto plano del original, para ofrecer migrarlo. */
+	credentialsFile: string | null,
 };
 
 /**  El proceso de la sesión cerró el PTY. La salida se conserva hasta `terminal_close`. */
@@ -80,6 +114,22 @@ export type TerminalExited = {
 };
 
 export type UiLanguage = "en" | "es";
+
+export type VpnState = "disconnected" | "connecting" | "connected" | "reconnecting" | "error";
+
+export type VpnStatus = VpnStatus_Serialize | VpnStatus_Deserialize;
+
+export type VpnStatus_Deserialize = {
+	state: VpnState,
+	profile?: string | null,
+	detail?: string | null,
+};
+
+export type VpnStatus_Serialize = {
+	state: VpnState,
+	profile: string | null,
+	detail: string | null,
+};
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

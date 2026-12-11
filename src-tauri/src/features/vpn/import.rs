@@ -12,7 +12,7 @@ use super::profile::{self, Finding, ProfileError, tokenize};
 
 /// Un perfil o un certificado ocupan pocos KiB; el límite evita leer `/dev/zero`.
 const MAX_FILE: u64 = 1024 * 1024;
-const PROFILE_NAME: &str = "profile.ovpn";
+pub const PROFILE_NAME: &str = "profile.ovpn";
 
 /// Credenciales en texto plano: no se copian; OpenVPN las pedirá por la interfaz
 /// de gestión y la app las entregará desde Keychain (ADR-001).
@@ -41,7 +41,6 @@ pub enum ImportError {
 #[derive(Debug)]
 pub struct Imported {
     pub dir: PathBuf,
-    pub config: PathBuf,
     /// Directivas de script aceptadas por el usuario (no se ejecutan: ADR-001).
     pub findings: Vec<Finding>,
     /// Archivo de credenciales del original, para ofrecer migrarlo a Keychain.
@@ -105,7 +104,6 @@ pub fn import(src: &Path, root: &Path, allow_scripts: bool) -> Result<Imported, 
         write_private(&tmp.join(PROFILE_NAME), out.as_bytes())?;
         fs::rename(&tmp, &dir)?;
         Ok(Imported {
-            config: dir.join(PROFILE_NAME),
             dir: dir.clone(),
             findings: parsed.findings.clone(),
             credentials_file,
@@ -272,7 +270,7 @@ mod tests {
         assert_eq!(mode(&root), 0o700);
         assert_eq!(mode(&imp.dir), 0o700);
         assert!(imp.dir.starts_with(&root));
-        let text = fs::read_to_string(&imp.config).unwrap();
+        let text = fs::read_to_string(imp.dir.join(PROFILE_NAME)).unwrap();
         let p = profile::parse(&text).unwrap();
         let copies: Vec<_> = p.files.iter().map(|f| PathBuf::from(&f.path)).collect();
         assert_eq!(copies.len(), 3, "{text}");
@@ -290,7 +288,7 @@ mod tests {
             text.contains("tls-auth") && text.contains("\" \"1\""),
             "conserva la dirección"
         );
-        assert_eq!(mode(&imp.config), 0o600);
+        assert_eq!(mode(&imp.dir.join(PROFILE_NAME)), 0o600);
 
         // Credenciales: ni se copian ni quedan referenciadas.
         assert_eq!(

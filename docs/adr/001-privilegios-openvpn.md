@@ -19,6 +19,7 @@ OpenVPN necesita root para crear la interfaz `utun`, las rutas y el DNS (R1). La
 - **B. LaunchDaemon instalado con script:** evita la contraseña en cada conexión, pero deja un servicio root permanente cuyo socket tendríamos que autenticar nosotros. Es la evolución natural si C resulta molesto.
 
 ## Consecuencias
+- **DNS:** en macOS, OpenVPN no aplica el DNS que envía el servidor sin un script `up` (Tunnelblick usa uno). Con `--script-security 1` las rutas funcionan, pero los nombres internos no resuelven. Si un perfil real lo necesita, se resuelve en un ADR aparte (p. ej. un script propio de la app, fijo y fuera del perfil, ejecutado como root).
 - macOS pide la contraseña de administrador en cada conexión (Touch ID no está disponible en este diálogo).
 - `openvpn` corre como root con un perfil que ha pasado la validación de directivas (R1); `--script-security 1` impide que ejecute scripts aunque el perfil los declare.
 - Sin firma estable, Keychain puede volver a pedir permiso tras cada rebuild para las credenciales de la VPN (ADR-008). Aceptable para uso personal.
