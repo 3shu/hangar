@@ -34,5 +34,8 @@ export const es: Messages = {
   cancel: "Cancelar",
   vpnOtp: "Código",
   vpnRemember: "Recordar",
-  vpnRememberHint: "Guarda usuario y contraseña en Keychain. La próxima vez déjalos vacíos; el código nunca se guarda.",
+  vpnRememberHint: "Guarda usuario y contraseña en Keychain. La próxima vez solo pulsas Conectar; el código nunca se guarda.",
+  vpnSaved: "Credenciales guardadas",
+  vpnForget: "Olvidar",
+  vpnForgetHint: "Borra de Keychain el usuario y la contraseña guardados.",
 };

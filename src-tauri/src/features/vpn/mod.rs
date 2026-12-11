@@ -119,6 +119,18 @@ pub fn vpn_save_credentials_file(vpn: State<'_, Vpn>, id: String, path: String) 
     Ok(vpn.save_credentials_file(&id, &path)?)
 }
 
+/// Si el perfil tiene credenciales en Keychain. Nunca devuelve el secreto.
+#[tauri::command]
+pub fn vpn_has_credentials(vpn: State<'_, Vpn>, id: String) -> AppResult<bool> {
+    Ok(vpn.has_credentials(&id)?)
+}
+
+/// Borra de Keychain las credenciales del perfil; el perfil se conserva.
+#[tauri::command]
+pub fn vpn_forget_credentials(vpn: State<'_, Vpn>, id: String) -> AppResult<()> {
+    Ok(vpn.forget_credentials(&id)?)
+}
+
 /// Borra la copia importada del perfil y sus credenciales en Keychain.
 #[tauri::command]
 pub fn vpn_delete(vpn: State<'_, Vpn>, id: String) -> AppResult<()> {

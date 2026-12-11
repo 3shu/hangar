@@ -54,6 +54,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             vpn::vpn_disconnect,
             vpn::vpn_save_credentials_file,
             vpn::vpn_delete,
+            vpn::vpn_has_credentials,
+            vpn::vpn_forget_credentials,
         ])
         .events(collect_events![TerminalExited, VpnStatus])
         .typ::<AppError>()

@@ -25,6 +25,8 @@ export function VpnBar() {
   // Archivo auth-user-pass del perfil recién importado, para migrarlo a Keychain.
   const [credsFile, setCredsFile] = useState<{ id: string; path: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Hay credenciales en Keychain para el perfil elegido: no se piden usuario ni contraseña.
+  const [saved, setSaved] = useState(false);
 
   const refresh = useCallback(async () => {
     const list = await commands.vpnProfiles();
@@ -71,6 +73,14 @@ export function VpnBar() {
     };
   }, [doImport]);
 
+  const checkSaved = useCallback(async () => {
+    setSaved(selected ? await commands.vpnHasCredentials(selected).catch(() => false) : false);
+  }, [selected]);
+
+  useEffect(() => {
+    checkSaved();
+  }, [checkSaved]);
+
   const state = status?.state ?? "disconnected";
   const idle = state === "disconnected" || state === "error";
 
@@ -80,6 +90,7 @@ export function VpnBar() {
       await commands.vpnSaveCredentialsFile(credsFile.id, credsFile.path);
       setNotice(t.vpnCredentialsSaved(credsFile.path));
       setCredsFile(null);
+      checkSaved();
     } catch (e) {
       setNotice(t.error(message(e)));
     }
@@ -95,6 +106,15 @@ export function VpnBar() {
     }
   };
 
+  const forget = async () => {
+    try {
+      await commands.vpnForgetCredentials(selected);
+    } catch (e) {
+      setNotice(t.error(message(e)));
+    }
+    checkSaved();
+  };
+
   const connect = async () => {
     setNotice(null);
     try {
@@ -105,6 +125,7 @@ export function VpnBar() {
     // Contraseña y código no se conservan en la interfaz.
     setPass("");
     setOtp("");
+    checkSaved();
   };
 
   return (
@@ -134,14 +155,30 @@ export function VpnBar() {
                 ×
               </button>
             ))}
-          <input placeholder={t.vpnUser} value={user} onChange={(e) => setUser(e.target.value)} autoComplete="off" />
-          <input
-            type="password"
-            placeholder={t.vpnPassword}
-            value={pass}
-            onChange={(e) => setPass(e.target.value)}
-            autoComplete="off"
-          />
+          {saved ? (
+            <span className="vpn-saved">
+              {t.vpnSaved}{" "}
+              <button onClick={forget} title={t.vpnForgetHint}>
+                {t.vpnForget}
+              </button>
+            </span>
+          ) : (
+            <>
+              <input
+                placeholder={t.vpnUser}
+                value={user}
+                onChange={(e) => setUser(e.target.value)}
+                autoComplete="off"
+              />
+              <input
+                type="password"
+                placeholder={t.vpnPassword}
+                value={pass}
+                onChange={(e) => setPass(e.target.value)}
+                autoComplete="off"
+              />
+            </>
+          )}
           <input
             className="vpn-otp"
             placeholder={t.vpnOtp}
@@ -150,9 +187,12 @@ export function VpnBar() {
             autoComplete="one-time-code"
             inputMode="numeric"
           />
-          <label title={t.vpnRememberHint}>
-            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> {t.vpnRemember}
-          </label>
+          {!saved && (
+            <label title={t.vpnRememberHint}>
+              <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />{" "}
+              {t.vpnRemember}
+            </label>
+          )}
           <button disabled={!selected} onClick={connect}>
             {t.vpnConnect}
           </button>

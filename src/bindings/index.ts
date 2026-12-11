@@ -36,6 +36,10 @@ export const commands = {
 	vpnSaveCredentialsFile: (id: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("vpn_save_credentials_file", { id, path }, options),
 	/** Borra la copia importada del perfil y sus credenciales en Keychain. */
 	vpnDelete: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("vpn_delete", { id }, options),
+	/** Si el perfil tiene credenciales en Keychain. Nunca devuelve el secreto. */
+	vpnHasCredentials: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("vpn_has_credentials", { id }, options),
+	/** Borra de Keychain las credenciales del perfil; el perfil se conserva. */
+	vpnForgetCredentials: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("vpn_forget_credentials", { id }, options),
 };
 
 /** Events */

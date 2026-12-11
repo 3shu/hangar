@@ -35,7 +35,10 @@ export const en = {
   cancel: "Cancel",
   vpnOtp: "Code",
   vpnRemember: "Remember",
-  vpnRememberHint: "Save user and password to Keychain. Leave them empty next time; the code is never saved.",
+  vpnRememberHint: "Save user and password to Keychain. Next time you only press Connect; the code is never saved.",
+  vpnSaved: "Saved credentials",
+  vpnForget: "Forget",
+  vpnForgetHint: "Delete the saved user and password from Keychain.",
 };
 
 export type Messages = typeof en;

@@ -190,6 +190,20 @@ impl Vpn {
         Ok(())
     }
 
+    /// Si hay credenciales guardadas para el perfil. No lee el secreto.
+    pub fn has_credentials(&self, id: &str) -> Result<bool, VpnError> {
+        self.check_id(id)?;
+        Ok(keychain::exists(KEYCHAIN_SERVICE, id)?)
+    }
+
+    /// Olvida las credenciales guardadas del perfil; el perfil se conserva.
+    pub fn forget_credentials(&self, id: &str) -> Result<(), VpnError> {
+        self.check_id(id)?;
+        keychain::delete(KEYCHAIN_SERVICE, id)?;
+        tracing::info!(id, "credenciales de la VPN borradas de Keychain");
+        Ok(())
+    }
+
     /// Borra la copia importada y sus credenciales en Keychain; nunca el original.
     pub fn delete_profile(&self, id: &str) -> Result<(), VpnError> {
         self.check_id(id)?;
