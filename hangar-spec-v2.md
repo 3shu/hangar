@@ -511,7 +511,7 @@ Estado: `[x]` hecho, `[ ]` pendiente. Se actualiza en cada PR.
 
 - [x] **Puerta:** la aplicación abre, un comando Rust devuelve un tipo generado a React y CI está en verde.
 
-### Fase 1. Spike A: terminal local y ProcessManager (3 semanas) 🟡 en curso
+### Fase 1. Spike A: terminal local y ProcessManager (3 semanas) ✅
 
 - [x] ProcessManager mínimo (inicio, terminación ordenada, limpieza).
 - [x] PTY local con `portable-pty`, hilos de lectura/escritura, canales acotados.
@@ -520,7 +520,7 @@ Estado: `[x]` hecho, `[ ]` pendiente. Se actualiza en cada PR.
 - [x] Prueba de salida masiva y de cierre sin procesos huérfanos.
 - [x] BinaryResolver y entorno del PTY.
 
-- [ ] **Puerta:** tres terminales simultáneas, 50 MB de salida sin bloquear la UI, resize correcto, cierre sin procesos huérfanos.
+- [x] **Puerta:** tres terminales simultáneas, 50 MB de salida sin bloquear la UI, resize correcto, cierre sin procesos huérfanos.
 
 ### Fase 2. Spike B: VPN con privilegios (3-4 semanas)
 
