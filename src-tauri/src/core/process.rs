@@ -3,7 +3,9 @@
 
 use std::collections::HashMap;
 use std::os::unix::process::CommandExt;
-use std::process::{Child, Command};
+use std::process::Command;
+
+use portable_pty::Child;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -36,9 +38,11 @@ impl Default for Grace {
     }
 }
 
+type BoxedChild = Box<dyn Child + Send + Sync>;
+
 struct Managed {
     owner: String,
-    child: Child,
+    child: BoxedChild,
 }
 
 #[derive(Default)]
@@ -56,7 +60,13 @@ impl ProcessManager {
     )]
     pub fn spawn(&self, owner: &str, mut cmd: Command) -> Result<(u64, i32), ProcessError> {
         let child = cmd.process_group(0).spawn()?;
-        let pgid = child.id() as i32;
+        Ok(self.adopt(owner, Box::new(child)))
+    }
+
+    /// Registra un hijo ya lanzado que lidera su propio grupo (p. ej. el de un PTY,
+    /// que hace `setsid`). Devuelve (id, pgid).
+    pub fn adopt(&self, owner: &str, child: BoxedChild) -> (u64, i32) {
+        let pgid = child.process_id().map_or(0, |p| p as i32);
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         tracing::info!(id, pgid, owner, "proceso iniciado");
         self.lock().insert(
@@ -66,13 +76,9 @@ impl ProcessManager {
                 child,
             },
         );
-        Ok((id, pgid))
+        (id, pgid)
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "lo usarán túneles y transferencias (Fase 4)")
-    )]
     pub fn terminate(&self, id: u64) -> Result<(), ProcessError> {
         let m = self.lock().remove(&id).ok_or(ProcessError::NotFound(id))?;
         stop(id, m, self.grace)
@@ -105,7 +111,9 @@ impl ProcessManager {
 }
 
 fn stop(id: u64, mut m: Managed, grace: Grace) -> Result<(), ProcessError> {
-    let pgid = m.child.id() as i32;
+    let Some(pgid) = m.child.process_id().map(|p| p as i32).filter(|&p| p > 0) else {
+        return Ok(()); // ya recogido: nada que señalar (killpg(0) mataría nuestro grupo)
+    };
     let phases = [
         (libc::SIGHUP, grace.hup),
         (libc::SIGTERM, grace.term),
@@ -124,7 +132,7 @@ fn stop(id: u64, mut m: Managed, grace: Grace) -> Result<(), ProcessError> {
 
 // ponytail: sondeo cada 10 ms; el pgid podría reutilizarse tras morir el grupo,
 // improbable dentro de los plazos de terminación. kqueue/EVFILT_PROC si molesta.
-fn wait_group_gone(pgid: i32, child: &mut Child, wait: Duration) -> bool {
+fn wait_group_gone(pgid: i32, child: &mut BoxedChild, wait: Duration) -> bool {
     let deadline = Instant::now() + wait;
     loop {
         // Recoger al líder: un zombie sigue contando como miembro del grupo.

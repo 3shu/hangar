@@ -32,10 +32,6 @@ pub fn preferred_languages() -> Vec<String> {
 }
 
 /// Identificador del locale de formato del sistema, p. ej. `en_CR` o `en_US@rg=crzzzz`.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "lo usa el backend PTY (tarea 4)")
-)]
 pub fn current_locale_id() -> String {
     NSLocale::currentLocale().localeIdentifier().to_string()
 }
