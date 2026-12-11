@@ -4,5 +4,6 @@
 )]
 pub mod binaries;
 pub mod error;
+pub mod locale;
 pub mod logging;
 pub mod process;

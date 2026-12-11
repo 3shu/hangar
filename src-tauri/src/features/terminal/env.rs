@@ -6,12 +6,25 @@ use std::path::{Path, PathBuf};
 
 use crate::core::binaries::DEFAULT_DIRS;
 
-/// Variables que se fijan sobre el entorno heredado. `lang` es el `LANG` actual.
-pub fn pty_env(lang: Option<&str>) -> Vec<(&'static str, String)> {
-    let lang = match lang {
-        Some(l) if l.to_ascii_lowercase().replace('-', "").contains("utf8") => l.to_owned(),
-        _ => "en_US.UTF-8".to_owned(),
-    };
+pub const LOCALE_DIR: &str = "/usr/share/locale";
+
+/// `LANG` del PTY (ADR-009): el heredado si es UTF-8; si no, el locale del sistema
+/// (`en_CR@rg=…` → `en_CR.UTF-8`) solo si existe en `locale_dir`; si no, `en_US.UTF-8`.
+pub fn pty_lang(inherited: Option<&str>, system_locale: &str, locale_dir: &Path) -> String {
+    if let Some(l) = inherited.filter(|l| l.to_ascii_lowercase().replace('-', "").contains("utf8"))
+    {
+        return l.to_owned();
+    }
+    let base = system_locale.split('@').next().unwrap_or_default();
+    let candidate = format!("{base}.UTF-8");
+    if !base.is_empty() && !base.contains('/') && locale_dir.join(&candidate).exists() {
+        return candidate;
+    }
+    "en_US.UTF-8".to_owned()
+}
+
+/// Variables que se fijan sobre el entorno heredado.
+pub fn pty_env(lang: String) -> Vec<(&'static str, String)> {
     let path = DEFAULT_DIRS
         .iter()
         .chain(&["/bin", "/usr/sbin", "/sbin"])
@@ -78,22 +91,29 @@ mod tests {
 
     #[test]
     fn variables_de_terminal() {
-        let env = pty_env(None);
+        let env = pty_env("en_US.UTF-8".into());
         assert_eq!(get(&env, "TERM"), "xterm-256color");
         assert_eq!(get(&env, "COLORTERM"), "truecolor");
         assert!(get(&env, "PATH").starts_with("/opt/homebrew/bin:"));
     }
 
     #[test]
-    fn lang_utf8_se_conserva_y_si_no_se_sustituye() {
-        for (inp, out) in [
-            (Some("es_CR.UTF-8"), "es_CR.UTF-8"),
-            (Some("de_DE.utf8"), "de_DE.utf8"),
-            (Some("C"), "en_US.UTF-8"),
-            (Some("en_US.ISO8859-1"), "en_US.UTF-8"),
-            (None, "en_US.UTF-8"),
+    fn lang_heredado_luego_sistema_si_existe_luego_en_us() {
+        let dir = Path::new(LOCALE_DIR);
+        for (inherited, system, want) in [
+            (Some("de_DE.utf8"), "es_CR", "de_DE.utf8"),
+            (Some("es_CR.UTF-8"), "en_US", "es_CR.UTF-8"),
+            (Some("C"), "es_CR", "es_CR.UTF-8"),
+            (None, "es_CR@rg=uszzzz", "es_CR.UTF-8"),
+            (Some("en_US.ISO8859-1"), "en_CR", "en_US.UTF-8"), // en_CR.UTF-8 no existe
+            (None, "", "en_US.UTF-8"),
+            (None, "../../tmp", "en_US.UTF-8"),
         ] {
-            assert_eq!(get(&pty_env(inp), "LANG"), out, "{inp:?}");
+            assert_eq!(
+                pty_lang(inherited, system, dir),
+                want,
+                "{inherited:?} {system:?}"
+            );
         }
     }
 

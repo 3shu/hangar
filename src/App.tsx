@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { commands, type AppInfo } from "./bindings";
+import { t } from "./i18n";
 
 export default function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
@@ -12,8 +13,8 @@ export default function App() {
   return (
     <main style={{ fontFamily: "system-ui", padding: 32 }}>
       <h1>Hangar</h1>
-      {info && <p data-testid="app-info">{info.name} v{info.version}</p>}
-      {error && <p role="alert">Error: {error}</p>}
+      {info && <p data-testid="app-info">{t.appVersion(info.name, info.version)}</p>}
+      {error && <p role="alert">{t.error(error)}</p>}
     </main>
   );
 }

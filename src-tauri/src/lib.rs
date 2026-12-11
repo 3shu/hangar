@@ -6,6 +6,7 @@ use tauri::Manager;
 use tauri_specta::{Builder, collect_commands};
 
 pub use crate::core::error::{AppError, AppResult};
+use crate::core::locale::UiLanguage;
 use crate::core::process::ProcessManager;
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -24,11 +25,17 @@ fn app_info(app: tauri::AppHandle) -> AppInfo {
     }
 }
 
+/// Idioma de la interfaz según las preferencias del sistema (ADR-009).
+#[tauri::command]
+fn system_ui_language() -> UiLanguage {
+    crate::core::locale::ui_language(&crate::core::locale::preferred_languages())
+}
+
 const BINDINGS_PATH: &str = "../src/bindings/index.ts";
 
 fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
-        .commands(collect_commands![app_info])
+        .commands(collect_commands![app_info, system_ui_language])
         .typ::<AppError>()
 }
 

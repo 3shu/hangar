@@ -7,6 +7,8 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
+	/** Idioma de la interfaz según las preferencias del sistema (ADR-009). */
+	systemUiLanguage: (options?: InvokeOptions) => __TAURI_INVOKE<UiLanguage>("system_ui_language", undefined, options),
 };
 
 /** Built-in Tauri events */
@@ -56,6 +58,8 @@ export type AppInfo = {
 	name: string,
 	version: string,
 };
+
+export type UiLanguage = "en" | "es";
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;
