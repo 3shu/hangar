@@ -1,0 +1,14 @@
+# Hangar
+
+App de macOS que une VPN, servidores SSH, terminales, túneles, transferencias y repos Git sobre un solo motor local en Rust. Diseño: [`hangar-spec-v2.md`](hangar-spec-v2.md).
+
+## Requisitos
+macOS 13+ en Apple Silicon, Xcode CLT, [Rust](https://rustup.rs) y Node 24 con pnpm.
+
+## Desarrollo
+```sh
+pnpm install
+pnpm run prepare     # activa el hook de pre-commit contra secretos
+pnpm tauri dev
+```
+Las reglas del proyecto y los comandos de verificación están en [`CLAUDE.md`](CLAUDE.md). Las decisiones, en [`docs/adr/`](docs/adr/).
