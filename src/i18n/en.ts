@@ -1,4 +1,4 @@
-import type { VpnState } from "../bindings";
+import type { Environment, VpnState } from "../bindings";
 
 // Fuente de las claves: es.ts se tipa contra este objeto (ADR-009).
 export const en = {
@@ -39,6 +39,31 @@ export const en = {
   vpnSaved: "Saved credentials",
   vpnForget: "Forget",
   vpnForgetHint: "Delete the saved user and password from Keychain.",
+  save: "Save",
+  servers: "Servers",
+  serverAdd: "Add server",
+  serverNone: "No servers",
+  serverName: "Name",
+  serverModeAlias: "~/.ssh/config alias",
+  serverModeHost: "Host",
+  serverAlias: "Alias",
+  serverHost: "Host",
+  serverUser: "User",
+  serverPort: "Port",
+  serverEnvironment: "Environment",
+  serverEnv: {
+    development: "Development",
+    staging: "Staging",
+    production: "Production",
+  } as Record<Environment, string>,
+  serverFavorite: "Favorite",
+  serverNotes: "Notes",
+  serverSaved: "Server saved",
+  serverBadPort: "The port must be between 1 and 65535",
+  serverEffective: "Effective config",
+  serverDelete: "Delete",
+  serverDeleteConfirm: "Delete from inventory",
+  serverDeleteHint: "Only removes it from Hangar; no file is touched (keys or ~/.ssh/config).",
 };
 
 export type Messages = typeof en;
