@@ -1,0 +1,16 @@
+#!/bin/sh
+# Bloquea commits con llaves, perfiles VPN o material privado.
+# Se activa con `pnpm install` (script prepare) o: git config core.hooksPath .githooks
+names=$(git diff --cached --name-only --diff-filter=ACMR |
+  grep -Ei '\.(pem|ovpn|key|p12|pfx)$|(^|/)id_(rsa|ed25519|ecdsa|dsa)$|(^|/)\.env(\..*)?$')
+if [ -n "$names" ]; then
+  echo "pre-commit: archivos sensibles bloqueados:" >&2
+  echo "$names" >&2
+  exit 1
+fi
+# Los patrones usan [ ] y [>] para que este archivo no se bloquee a sí mismo.
+if git diff --cached -U0 --diff-filter=ACMR | grep -E '^\+' |
+  grep -Eq 'BEGIN [A-Z ]*PRIVATE[ ]KEY|BEGIN OpenVPN Static[ ]key|<(key|tls-auth|tls-crypt|tls-crypt-v2)[>]'; then
+  echo "pre-commit: el diff contiene una llave privada o material de un perfil VPN" >&2
+  exit 1
+fi
