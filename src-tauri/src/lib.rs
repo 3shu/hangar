@@ -63,6 +63,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             servers::server_delete,
             servers::server_effective_config,
             servers::server_ssh_aliases,
+            servers::server_check,
             servers::key_list,
             servers::key_check,
             servers::key_register,

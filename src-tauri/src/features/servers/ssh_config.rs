@@ -33,6 +33,13 @@ pub enum SshConfigError {
 /// absoluta), solo esa: `IdentitiesOnly` evita "too many authentication failures".
 pub fn args(t: &Target, key: Option<&str>) -> Vec<String> {
     let mut a = vec!["-G".to_owned()];
+    a.extend(target_args(t, key));
+    a
+}
+
+/// Llave, puerto, usuario y destino; común a `ssh -G` y a la comprobación.
+pub fn target_args(t: &Target, key: Option<&str>) -> Vec<String> {
+    let mut a = Vec::new();
     if let Some(k) = key {
         a.extend(["-i", k, "-o", "IdentitiesOnly=yes"].map(str::to_owned));
     }

@@ -1,5 +1,6 @@
 pub mod aliases;
 pub mod keys;
+pub mod reach;
 pub mod ssh_config;
 pub mod store;
 
@@ -79,17 +80,35 @@ pub fn server_delete(db: State<'_, Db>, id: u32) -> AppResult<()> {
     Ok(())
 }
 
+/// Destino del servidor y ruta de su llave, si tiene.
+fn target_and_key(db: &Db, id: u32) -> AppResult<(Target, Option<String>)> {
+    let c = db.conn();
+    let s = store::get(&c, id)?.data;
+    let key = s.key_id.map(|k| keys::get(&c, k)).transpose()?;
+    Ok((s.target, key.map(|k| k.path)))
+}
+
 /// Configuración efectiva según `ssh -G` (no se guarda).
 #[tauri::command]
 pub fn server_effective_config(db: State<'_, Db>, id: u32) -> AppResult<EffectiveConfig> {
-    let (target, key) = {
-        let c = db.conn(); // se suelta antes de ejecutar ssh
-        let s = store::get(&c, id)?.data;
-        let key = s.key_id.map(|k| keys::get(&c, k)).transpose()?;
-        (s.target, key.map(|k| k.path))
-    };
+    let (target, key) = target_and_key(&db, id)?; // suelta el lock antes de ssh
     let ssh = crate::core::binaries::resolve("ssh", &[]).ok_or(SshConfigError::NoBinary)?;
     Ok(ssh_config::effective(&ssh, &target, key.as_deref())?)
+}
+
+/// Comprobación real y no interactiva (`ssh BatchMode`). Asíncrona: tarda hasta
+/// `reach::LIMIT` y no debe bloquear el hilo principal.
+#[tauri::command]
+pub async fn server_check(db: State<'_, Db>, id: u32) -> AppResult<reach::ReachResult> {
+    let (target, key) = target_and_key(&db, id)?;
+    let ssh = crate::core::binaries::resolve("ssh", &[]).ok_or(SshConfigError::NoBinary)?;
+    let r =
+        tauri::async_runtime::spawn_blocking(move || reach::check(&ssh, &target, key.as_deref()))
+            .await
+            .map_err(|e| AppError::Internal(e.to_string()))?
+            .map_err(io_err)?;
+    tracing::info!(id, reach = ?r.reach, ms = r.elapsed_ms, "comprobación de conectividad");
+    Ok(r)
 }
 
 fn keygen() -> AppResult<PathBuf> {

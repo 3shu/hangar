@@ -49,6 +49,11 @@ export const commands = {
 	serverEffectiveConfig: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<EffectiveConfig_Serialize>("server_effective_config", { id }, options),
 	/** Alias de `~/.ssh/config` que aún no son servidores, para importarlos. */
 	serverSshAliases: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("server_ssh_aliases", undefined, options),
+	/**
+	 * Comprobación real y no interactiva (`ssh BatchMode`). Asíncrona: tarda hasta
+	 * `reach::LIMIT` y no debe bloquear el hilo principal.
+	 */
+	serverCheck: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<ReachResult_Serialize>("server_check", { id }, options),
 	keyList: (options?: InvokeOptions) => __TAURI_INVOKE<Key[]>("key_list", undefined, options),
 	/** Estado actual en disco (no se guarda). */
 	keyCheck: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<KeyCheck>("key_check", { id }, options),
@@ -177,6 +182,28 @@ export type KeyStatus = "ok" |
 "passphrase" | "notAKey" | "missing" | 
 /**  Permisos amplios: `ssh-keygen` la rechazaría; se comprueba tras corregirlos. */
 "unchecked";
+
+export type Reach = "ok" | 
+/**  Host nuevo: la primera conexión se hace en una terminal (R4). */
+"hostKeyUnknown" | 
+/**  La host key no coincide con `known_hosts`: posible suplantación. */
+"hostKeyChanged" | "authFailed" | "timeout" | "refused" | "unresolved" | "other";
+
+export type ReachResult = ReachResult_Serialize | ReachResult_Deserialize;
+
+export type ReachResult_Deserialize = {
+	reach: Reach,
+	/**  Primera línea útil del stderr de ssh. */
+	detail?: string | null,
+	elapsedMs: number,
+};
+
+export type ReachResult_Serialize = {
+	reach: Reach,
+	/**  Primera línea útil del stderr de ssh. */
+	detail: string | null,
+	elapsedMs: number,
+};
 
 export type Server = Server_Serialize | Server_Deserialize;
 
