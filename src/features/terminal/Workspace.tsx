@@ -83,7 +83,9 @@ export function TerminalWorkspace() {
 
   useEffect(() => {
     const host = hostRef.current;
-    if (!host) return;
+    // Recarga en caliente: las pestañas siguen montadas y `restore` crearía vistas
+    // huérfanas (fuera de `tabs`, nunca ocultas) que tapan a las nuevas.
+    if (!host || counter.current > 0) return;
     let live = true;
     restore(host).then((sessions) => {
       if (!live || counter.current > 0) return;
