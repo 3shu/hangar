@@ -33,6 +33,8 @@ const MIGRATIONS: &[&str] = &[
         imported INTEGER NOT NULL DEFAULT 0
     ) STRICT;
     ALTER TABLE servers ADD COLUMN key_id INTEGER REFERENCES keys(id) ON DELETE RESTRICT;",
+    // 3: VPN requerida (spec 7.3): id de carpeta del perfil; los perfiles no viven en SQLite.
+    "ALTER TABLE servers ADD COLUMN vpn_profile TEXT;",
 ];
 
 #[derive(Debug, thiserror::Error)]

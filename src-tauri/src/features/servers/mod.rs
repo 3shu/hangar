@@ -9,6 +9,7 @@ use tauri::State;
 
 use crate::core::db::Db;
 use crate::core::error::{AppError, AppResult};
+use crate::features::vpn::service::Vpn;
 use keys::{Key, KeyCheck, KeyStatus};
 use ssh_config::{EffectiveConfig, SshConfigError};
 use store::{Server, ServerInput, StoreError, Target};
@@ -36,15 +37,37 @@ pub fn server_list(db: State<'_, Db>) -> AppResult<Vec<Server>> {
     Ok(store::list(&db.conn())?)
 }
 
+/// El perfil VPN requerido debe existir al asignarlo; si se borra después, la UI
+/// lo muestra como inexistente (no se cambia nada en silencio).
+fn check_vpn(vpn: &Vpn, input: &ServerInput) -> AppResult<()> {
+    match &input.vpn_profile {
+        Some(p) if !vpn.profiles().contains(p) => {
+            Err(AppError::InvalidArgument("el perfil VPN no existe".into()))
+        }
+        _ => Ok(()),
+    }
+}
+
 #[tauri::command]
-pub fn server_create(db: State<'_, Db>, input: ServerInput) -> AppResult<Server> {
+pub fn server_create(
+    db: State<'_, Db>,
+    vpn: State<'_, Vpn>,
+    input: ServerInput,
+) -> AppResult<Server> {
+    check_vpn(&vpn, &input)?;
     let s = store::create(&db.conn(), input)?;
     tracing::info!(id = s.id, "servidor creado");
     Ok(s)
 }
 
 #[tauri::command]
-pub fn server_update(db: State<'_, Db>, id: u32, input: ServerInput) -> AppResult<Server> {
+pub fn server_update(
+    db: State<'_, Db>,
+    vpn: State<'_, Vpn>,
+    id: u32,
+    input: ServerInput,
+) -> AppResult<Server> {
+    check_vpn(&vpn, &input)?;
     Ok(store::update(&db.conn(), id, input)?)
 }
 

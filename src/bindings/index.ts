@@ -190,6 +190,8 @@ export type ServerInput_Deserialize = {
 	notes: string,
 	/**  Llave del inventario: `-i <ruta> -o IdentitiesOnly=yes`. */
 	keyId?: number | null,
+	/**  Perfil VPN requerido (id de carpeta). Su existencia la comprueba el comando. */
+	vpnProfile?: string | null,
 };
 
 export type ServerInput_Serialize = {
@@ -200,6 +202,8 @@ export type ServerInput_Serialize = {
 	notes: string,
 	/**  Llave del inventario: `-i <ruta> -o IdentitiesOnly=yes`. */
 	keyId: number | null,
+	/**  Perfil VPN requerido (id de carpeta). Su existencia la comprueba el comando. */
+	vpnProfile: string | null,
 };
 
 export type Server_Deserialize = {

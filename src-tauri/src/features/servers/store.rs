@@ -54,6 +54,8 @@ pub struct ServerInput {
     pub notes: String,
     /// Llave del inventario: `-i <ruta> -o IdentitiesOnly=yes`.
     pub key_id: Option<u32>,
+    /// Perfil VPN requerido (id de carpeta). Su existencia la comprueba el comando.
+    pub vpn_profile: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -89,6 +91,12 @@ pub fn validate(mut s: ServerInput) -> Result<ServerInput, StoreError> {
     s.name = s.name.trim().to_owned();
     if s.name.is_empty() || s.name.chars().count() > 64 || s.name.chars().any(char::is_control) {
         return Err(Invalid("el nombre debe tener entre 1 y 64 caracteres"));
+    }
+    if let Some(v) = &s.vpn_profile {
+        let ok = |c: char| c.is_ascii_alphanumeric() || "-_".contains(c);
+        if v.is_empty() || v.len() > 128 || !v.chars().all(ok) {
+            return Err(Invalid("perfil VPN inválido"));
+        }
     }
     if s.notes.chars().count() > NOTES_MAX {
         return Err(Invalid("las notas superan 4000 caracteres"));
@@ -130,7 +138,8 @@ fn arg_ok(v: &str, max: usize) -> bool {
     !v.is_empty() && v.len() <= max && !v.starts_with('-')
 }
 
-const COLS: &str = "id, name, ssh_alias, host, port, user, environment, favorite, notes, key_id";
+const COLS: &str =
+    "id, name, ssh_alias, host, port, user, environment, favorite, notes, key_id, vpn_profile";
 
 fn from_row(r: &Row) -> rusqlite::Result<Server> {
     let alias: Option<String> = r.get(2)?;
@@ -151,6 +160,7 @@ fn from_row(r: &Row) -> rusqlite::Result<Server> {
             favorite: r.get(7)?,
             notes: r.get(8)?,
             key_id: r.get(9)?,
+            vpn_profile: r.get(10)?,
         },
     })
 }
@@ -201,8 +211,8 @@ pub fn create(c: &Connection, s: ServerInput) -> Result<Server, StoreError> {
     let (alias, host, port, user) = target_cols(&s.target);
     c.execute(
         "INSERT INTO servers
-         (name, ssh_alias, host, port, user, environment, favorite, notes, key_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+         (name, ssh_alias, host, port, user, environment, favorite, notes, key_id, vpn_profile)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             s.name,
             alias,
@@ -212,7 +222,8 @@ pub fn create(c: &Connection, s: ServerInput) -> Result<Server, StoreError> {
             s.environment.as_sql(),
             s.favorite,
             s.notes,
-            s.key_id
+            s.key_id,
+            s.vpn_profile
         ],
     )
     .map_err(map_unique)?;
@@ -225,7 +236,8 @@ pub fn update(c: &Connection, id: u32, s: ServerInput) -> Result<Server, StoreEr
     let n = c
         .execute(
             "UPDATE servers SET name = ?2, ssh_alias = ?3, host = ?4, port = ?5, user = ?6,
-             environment = ?7, favorite = ?8, notes = ?9, key_id = ?10 WHERE id = ?1",
+             environment = ?7, favorite = ?8, notes = ?9, key_id = ?10,
+             vpn_profile = ?11 WHERE id = ?1",
             params![
                 id,
                 s.name,
@@ -236,7 +248,8 @@ pub fn update(c: &Connection, id: u32, s: ServerInput) -> Result<Server, StoreEr
                 s.environment.as_sql(),
                 s.favorite,
                 s.notes,
-                s.key_id
+                s.key_id,
+                s.vpn_profile
             ],
         )
         .map_err(map_unique)?;
@@ -270,6 +283,7 @@ mod tests {
             favorite: false,
             notes: String::new(),
             key_id: None,
+            vpn_profile: None,
         }
     }
 
@@ -296,6 +310,7 @@ mod tests {
         let k =
             crate::features::servers::keys::insert(&c, "k", Path::new("/k/a.pem"), false).unwrap();
         db.key_id = Some(k.id);
+        db.vpn_profile = Some("corp-1700000000000".into());
         let b = create(&c, db.clone()).unwrap();
         assert_eq!(b.data, db);
         assert_eq!(
@@ -375,6 +390,18 @@ mod tests {
                 key_id: Some(1),
                 ..host("x", "h", None, None)
             },
+            ServerInput {
+                vpn_profile: Some(String::new()),
+                ..alias("x", "a")
+            },
+            ServerInput {
+                vpn_profile: Some("../x".into()),
+                ..alias("x", "a")
+            },
+            ServerInput {
+                vpn_profile: Some("a b".into()),
+                ..alias("x", "a")
+            },
         ];
         for s in bad {
             assert!(
@@ -394,6 +421,10 @@ mod tests {
             ServerInput {
                 key_id: Some(1),
                 ..host("x", "h", None, Some("ubuntu"))
+            },
+            ServerInput {
+                vpn_profile: Some("corp_vpn-1700000000000".into()),
+                ..alias("x", "a")
             },
         ];
         for s in good {

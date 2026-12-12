@@ -439,6 +439,7 @@ mod tests {
             favorite: false,
             notes: String::new(),
             key_id: Some(k.id),
+            vpn_profile: None,
         };
         let s = store::create(&c, input.clone()).unwrap();
         let r = remove(&c, k.id);
