@@ -534,7 +534,7 @@ Estado: `[x]` hecho, `[ ]` pendiente. Se actualiza en cada PR.
 
 - [x] **Puerta:** conectar y desconectar una VPN real, detectar caída en menos de 5 s, sin credenciales en disco, ADR firmado.
 
-### Fase 3. Servidores y terminal SSH (3 semanas)
+### Fase 3. Servidores y terminal SSH (3 semanas) ✅
 
 - [x] SQLite, migraciones y repositorios de datos.
 - [x] CRUD de servidores, importación de alias, `ssh -G`.
@@ -545,7 +545,7 @@ Estado: `[x]` hecho, `[ ]` pendiente. Se actualiza en cada PR.
 - [x] Distinción visual por ambiente (pestaña y franja). La confirmación en Production llega con las primeras acciones sensibles (rsync, Fase 4).
 - [x] Suspensión/reactivación (R8): reconexión de la VPN al despertar (ADR-010) y `ServerAlive` en SSH.
 
-**Puerta:** abrir una sesión SSH real contra el contenedor `sshd` y un servidor real, respetando `known_hosts`, con estado correcto tras suspender el equipo.
+- [x] **Puerta:** abrir una sesión SSH real contra el contenedor `sshd` y un servidor real, respetando `known_hosts`, con estado correcto tras suspender el equipo.
 
 ### Fase 4. Túneles y transferencias (3 semanas)
 
