@@ -4,10 +4,12 @@ import {
   type AppError,
   type EffectiveConfig_Serialize,
   type Environment,
+  type Key,
   type Server_Serialize,
 } from "../../bindings";
 import { t } from "../../i18n";
 import { emptyForm, fromServer, toInput, type Form } from "./form";
+import { KeyPanel } from "./KeyPanel";
 
 const ENVS: Environment[] = ["development", "staging", "production"];
 
@@ -25,6 +27,7 @@ export function EnvBadge({ env }: { env: Environment }) {
 
 export function ServerPanel() {
   const [servers, setServers] = useState<Server_Serialize[]>([]);
+  const [keys, setKeys] = useState<Key[]>([]);
   // `id: null` = alta nueva.
   const [editing, setEditing] = useState<{ id: number | null; form: Form } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -36,6 +39,7 @@ export function ServerPanel() {
   const refresh = useCallback(async () => {
     try {
       setServers(await commands.serverList());
+      setKeys(await commands.keyList());
     } catch (e) {
       setNotice(t.error(message(e)));
     }
@@ -237,6 +241,17 @@ export function ServerPanel() {
             </>
           )}
           <label>
+            {t.serverKey}
+            <select value={f.keyId} onChange={(e) => set({ keyId: e.target.value })}>
+              <option value="">{t.serverKeyNone}</option>
+              {keys.map((k) => (
+                <option key={k.id} value={k.id}>
+                  {k.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             {t.serverEnvironment}
             <select value={f.environment} onChange={(e) => set({ environment: e.target.value as Environment })}>
               {ENVS.map((env) => (
@@ -309,6 +324,7 @@ export function ServerPanel() {
         </form>
       )}
       {notice && <p className="notice">{notice}</p>}
+      <KeyPanel keys={keys} onChange={refresh} />
     </aside>
   );
 }

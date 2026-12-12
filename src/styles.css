@@ -271,3 +271,14 @@ body,
   background: #8a2a2a;
   color: #fff;
 }
+.keys {
+  border-top: 1px solid #333;
+}
+.keys small,
+.key-check {
+  color: #888;
+}
+.server-form code {
+  word-break: break-all;
+  color: #aaa;
+}

@@ -23,3 +23,12 @@ test("puerto inválido", () => {
     assert.equal(toInput({ ...emptyForm, mode: "host", host: "h", port }), null, port);
   }
 });
+
+test("llave: id numérico o null, ida y vuelta", () => {
+  const f = { ...emptyForm, name: "web", alias: "web", keyId: "3" };
+  const input = toInput(f)!;
+  assert.equal(input.keyId, 3);
+  assert.equal(toInput({ ...f, keyId: "" })?.keyId, null);
+  assert.equal(fromServer({ id: 1, ...input, keyId: 3 }).keyId, "3");
+  assert.equal(fromServer({ id: 1, ...input, keyId: null }).keyId, "");
+});

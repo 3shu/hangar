@@ -11,6 +11,8 @@ export interface Form {
   environment: Environment;
   favorite: boolean;
   notes: string;
+  /** Id de la llave como texto ("" = ninguna), para el <select>. */
+  keyId: string;
 }
 
 export const emptyForm: Form = {
@@ -23,6 +25,7 @@ export const emptyForm: Form = {
   environment: "development",
   favorite: false,
   notes: "",
+  keyId: "",
 };
 
 export function fromServer(s: Server_Serialize): Form {
@@ -33,6 +36,7 @@ export function fromServer(s: Server_Serialize): Form {
     environment: s.environment,
     favorite: s.favorite,
     notes: s.notes,
+    keyId: s.keyId?.toString() ?? "",
     ...(t.kind === "alias"
       ? { mode: "alias", alias: t.alias }
       : { mode: "host", host: t.host, port: t.port?.toString() ?? "", user: t.user ?? "" }),
@@ -48,6 +52,7 @@ export function toInput(f: Form): ServerInput_Deserialize | null {
     environment: f.environment,
     favorite: f.favorite,
     notes: f.notes,
+    keyId: f.keyId ? +f.keyId : null,
     target:
       f.mode === "alias"
         ? { kind: "alias", alias: f.alias }
