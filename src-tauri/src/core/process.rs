@@ -3,11 +3,11 @@
 
 use std::collections::HashMap;
 use std::os::unix::process::CommandExt;
-use std::process::Command;
+use std::process::{ChildStderr, Command};
 
 use portable_pty::Child;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, thiserror::Error)]
@@ -45,29 +45,54 @@ struct Managed {
     child: BoxedChild,
 }
 
-#[derive(Default)]
+/// Clonable: los clones comparten el registro (los hilos de los túneles lo usan).
+#[derive(Clone, Default)]
 pub struct ProcessManager {
     grace: Grace,
+    shared: Arc<Shared>,
+}
+
+#[derive(Default)]
+struct Shared {
     procs: Mutex<HashMap<u64, Managed>>,
     next_id: AtomicU64,
 }
 
 impl ProcessManager {
-    /// Inicia `cmd` como líder de un grupo nuevo. Devuelve (id, pgid).
+    /// Inicia `cmd` como líder de un grupo nuevo. Devuelve (id, pgid, stderr),
+    /// con stderr solo si `cmd` lo pidió con `Stdio::piped()`.
     #[cfg_attr(
         not(test),
-        expect(dead_code, reason = "lo usarán túneles y transferencias (Fase 4)")
+        expect(dead_code, reason = "lo usa el supervisor de túneles")
     )]
-    pub fn spawn(&self, owner: &str, mut cmd: Command) -> Result<(u64, i32), ProcessError> {
-        let child = cmd.process_group(0).spawn()?;
-        Ok(self.adopt(owner, Box::new(child)))
+    pub fn spawn(
+        &self,
+        owner: &str,
+        mut cmd: Command,
+    ) -> Result<(u64, i32, Option<ChildStderr>), ProcessError> {
+        let mut child = cmd.process_group(0).spawn()?;
+        let stderr = child.stderr.take();
+        let (id, pgid) = self.adopt(owner, Box::new(child));
+        Ok((id, pgid, stderr))
+    }
+
+    /// `true` si el líder ya terminó. El proceso sigue registrado: el llamador
+    /// hace después `terminate(id)`, que recoge lo que quede del grupo.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "lo usa el supervisor de túneles")
+    )]
+    pub fn try_wait(&self, id: u64) -> Result<bool, ProcessError> {
+        let mut procs = self.lock();
+        let m = procs.get_mut(&id).ok_or(ProcessError::NotFound(id))?;
+        Ok(m.child.try_wait()?.is_some())
     }
 
     /// Registra un hijo ya lanzado que lidera su propio grupo (p. ej. el de un PTY,
     /// que hace `setsid`). Devuelve (id, pgid).
     pub fn adopt(&self, owner: &str, child: BoxedChild) -> (u64, i32) {
         let pgid = child.process_id().map_or(0, |p| p as i32);
-        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let id = self.shared.next_id.fetch_add(1, Ordering::Relaxed);
         tracing::info!(id, pgid, owner, "proceso iniciado");
         self.lock().insert(
             id,
@@ -106,7 +131,7 @@ impl ProcessManager {
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<u64, Managed>> {
         // un panic con el lock tomado no invalida el mapa
-        self.procs.lock().unwrap_or_else(|e| e.into_inner())
+        self.shared.procs.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -179,7 +204,7 @@ mod tests {
     #[test]
     fn hup_basta_para_un_proceso_normal() {
         let pm = fast();
-        let (id, pgid) = pm.spawn("test", sh("sleep 60")).unwrap();
+        let (id, pgid, _) = pm.spawn("test", sh("sleep 60")).unwrap();
         let t = Instant::now();
         pm.terminate(id).unwrap();
         assert!(
@@ -193,7 +218,7 @@ mod tests {
     #[test]
     fn sigkill_si_ignora_hup_y_term() {
         let pm = fast();
-        let (id, pgid) = pm
+        let (id, pgid, _) = pm
             .spawn("test", sh("trap '' HUP TERM; while :; do sleep 0.05; done"))
             .unwrap();
         std::thread::sleep(Duration::from_millis(100)); // que el trap quede instalado
@@ -204,7 +229,7 @@ mod tests {
     #[test]
     fn no_quedan_nietos_del_grupo() {
         let pm = fast();
-        let (id, pgid) = pm.spawn("test", sh("sleep 60 & sleep 60 & wait")).unwrap();
+        let (id, pgid, _) = pm.spawn("test", sh("sleep 60 & sleep 60 & wait")).unwrap();
         std::thread::sleep(Duration::from_millis(100));
         pm.terminate(id).unwrap();
         assert!(!group_alive(pgid));
@@ -228,6 +253,40 @@ mod tests {
         );
         assert_eq!(pm.len(), 0);
         assert!(pgids.iter().all(|&g| !group_alive(g)));
+    }
+
+    #[test]
+    fn try_wait_detecta_salida() {
+        let pm = fast();
+        let (id, _, _) = pm.spawn("test", sh("exit 3")).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while !pm.try_wait(id).unwrap() {
+            assert!(Instant::now() < deadline, "no detectó la salida");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        pm.terminate(id).unwrap();
+        assert_eq!(pm.len(), 0);
+    }
+
+    #[test]
+    fn stderr_disponible() {
+        use std::io::Read;
+        let pm = fast();
+        let mut c = sh("echo hola >&2");
+        c.stderr(std::process::Stdio::piped());
+        let (id, _, err) = pm.spawn("test", c).unwrap();
+        let mut out = String::new();
+        err.unwrap().read_to_string(&mut out).unwrap();
+        assert_eq!(out, "hola\n");
+        pm.terminate(id).unwrap();
+    }
+
+    #[test]
+    fn clon_comparte_estado() {
+        let pm = fast();
+        let (id, _, _) = pm.clone().spawn("test", sh("sleep 60")).unwrap();
+        assert_eq!(pm.len(), 1);
+        pm.terminate(id).unwrap();
     }
 
     #[test]
