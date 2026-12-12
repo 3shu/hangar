@@ -101,6 +101,8 @@ export const en = {
   serverVpnSwitchFailed: (m: string) => `Could not connect: ${m}. Use the VPN bar (credentials or code).`,
   serverCheck: "Check connectivity",
   serverChecking: "Checking…",
+  serverOpenTerminal: "Open terminal",
+  serverOpenTerminalHostKey: "Open a terminal to accept the fingerprint",
   reach: {
     ok: "Reachable: SSH authenticated",
     hostKeyUnknown: "New host: the first connection must be made in a terminal to verify its fingerprint",

@@ -99,6 +99,8 @@ export const es: Messages = {
   serverVpnSwitchFailed: (m) => `No se pudo conectar: ${m}. Usa la barra de VPN (credenciales o código).`,
   serverCheck: "Comprobar conectividad",
   serverChecking: "Comprobando…",
+  serverOpenTerminal: "Abrir terminal",
+  serverOpenTerminalHostKey: "Abrir terminal para aceptar la huella",
   reach: {
     ok: "Accesible: SSH autenticado",
     hostKeyUnknown: "Host nuevo: la primera conexión se hace en una terminal para verificar su huella",

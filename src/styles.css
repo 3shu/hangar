@@ -302,3 +302,9 @@ body,
   color: #888;
   word-break: break-word;
 }
+
+.reach .primary {
+  display: block;
+  margin-top: 4px;
+  font-weight: 600;
+}

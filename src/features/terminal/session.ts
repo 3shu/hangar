@@ -54,12 +54,24 @@ export class TermSession {
   }
 
   /** Abre una shell nueva. `host` debe estar en el DOM para medir el tamaño. */
-  static async open(host: HTMLElement): Promise<TermSession> {
+  static open(host: HTMLElement): Promise<TermSession> {
+    return TermSession.start(host, commands.terminalOpen);
+  }
+
+  /** Abre `ssh` al servidor `serverId` (host key nueva: se acepta en la propia pestaña). */
+  static openSsh(host: HTMLElement, serverId: number): Promise<TermSession> {
+    return TermSession.start(host, (cols, rows, ch) => commands.terminalOpenSsh(serverId, cols, rows, ch));
+  }
+
+  private static async start(
+    host: HTMLElement,
+    opener: (cols: number, rows: number, ch: Channel<ArrayBuffer>) => Promise<number>,
+  ): Promise<TermSession> {
     const s = new TermSession();
     host.appendChild(s.element);
     s.refit();
     try {
-      s.id = await commands.terminalOpen(s.term.cols, s.term.rows, s.channel());
+      s.id = await opener(s.term.cols, s.term.rows, s.channel());
     } catch (e) {
       s.dispose();
       throw e;

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { requestSsh } from "../terminal/openSsh";
 import {
   commands,
   events,
@@ -404,10 +405,20 @@ export function ServerPanel() {
               {reach === "checking" ? t.serverChecking : t.serverCheck}
             </button>
           )}
+          {saved && (
+            <button type="button" onClick={() => requestSsh(saved.id, saved.name)}>
+              {t.serverOpenTerminal}
+            </button>
+          )}
           {reach && reach !== "checking" && (
             <p className={`reach ${reach.reach}`}>
               {t.reach[reach.reach]} · {reach.elapsedMs} ms
               {reach.reach !== "ok" && reach.detail && <small>{reach.detail}</small>}
+              {saved && reach.reach === "hostKeyUnknown" && (
+                <button type="button" className="primary" onClick={() => requestSsh(saved.id, saved.name)}>
+                  {t.serverOpenTerminalHostKey}
+                </button>
+              )}
             </p>
           )}
           {effective && (

@@ -2,12 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import "@xterm/xterm/css/xterm.css";
 import { commands, events } from "../../bindings";
 import { t } from "../../i18n";
+import { OPEN_SSH, type OpenSshDetail } from "./openSsh";
 import { TermSession } from "./session";
 
 interface Tab {
   session: TermSession;
   n: number;
   exited: boolean;
+  /** Nombre del servidor en las pestañas ssh; tras recargar el webview vuelve a número. */
+  label?: string;
 }
 
 // Ids de las sesiones vivas: sobreviven a una recarga del webview, no al cierre de la app.
@@ -33,21 +36,35 @@ export function TerminalWorkspace() {
   const [error, setError] = useState<string | null>(null);
   const counter = useRef(0);
 
-  const add = useCallback((session: TermSession) => {
-    const tab = { session, n: ++counter.current, exited: false };
+  const add = useCallback((session: TermSession, label?: string) => {
+    const tab = { session, n: ++counter.current, exited: false, label };
     setTabs((ts) => [...ts, tab]);
     setActive(session.id);
   }, []);
 
-  const openNew = useCallback(async () => {
-    if (!hostRef.current) return;
-    try {
-      add(await TermSession.open(hostRef.current));
-      setError(null);
-    } catch (e) {
-      setError(String(e instanceof Object && "message" in e ? e.message : e));
-    }
-  }, [add]);
+  const openWith = useCallback(
+    async (opener: (host: HTMLElement) => Promise<TermSession>, label?: string) => {
+      if (!hostRef.current) return;
+      try {
+        add(await opener(hostRef.current), label);
+        setError(null);
+      } catch (e) {
+        setError(String(e instanceof Object && "message" in e ? e.message : e));
+      }
+    },
+    [add],
+  );
+
+  const openNew = useCallback(() => openWith(TermSession.open), [openWith]);
+
+  useEffect(() => {
+    const onSsh = (e: Event) => {
+      const { id, name } = (e as CustomEvent<OpenSshDetail>).detail;
+      openWith((host) => TermSession.openSsh(host, id), name);
+    };
+    window.addEventListener(OPEN_SSH, onSsh);
+    return () => window.removeEventListener(OPEN_SSH, onSsh);
+  }, [openWith]);
 
   const close = useCallback((tab: Tab) => {
     // ponytail: sin confirmación si hay un proceso en primer plano (spec 6.3); necesita
@@ -67,7 +84,7 @@ export function TerminalWorkspace() {
     let live = true;
     restore(host).then((sessions) => {
       if (!live || counter.current > 0) return;
-      sessions.forEach(add);
+      sessions.forEach((x) => add(x));
       if (sessions.length === 0) openNew();
     });
     return () => {
@@ -122,7 +139,7 @@ export function TerminalWorkspace() {
             onClick={() => setActive(tab.session.id)}
           >
             <span className={tab.exited ? "tab-label exited" : "tab-label"}>
-              {t.terminalTab(tab.n)}
+              {tab.label ?? t.terminalTab(tab.n)}
             </span>
             <button
               className="tab-close"
