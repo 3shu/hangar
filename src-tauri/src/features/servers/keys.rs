@@ -108,6 +108,21 @@ pub fn synced_folder(path: &Path) -> bool {
     })
 }
 
+/// ¿Es una llave privada? Sin modificar el original: con permisos amplios,
+/// `ssh-keygen` la rechazaría, así que se comprueba una copia temporal 0600 en
+/// `root` que se borra enseguida. Así nunca se pide un chmod sobre algo que no
+/// es una llave.
+pub fn probe(keygen: &Path, path: &Path, root: &Path) -> io::Result<KeyStatus> {
+    let c = check(keygen, path);
+    if c.status != KeyStatus::Unchecked {
+        return Ok(c.status);
+    }
+    let tmp = copy_private(path, root)?;
+    let status = check(keygen, &tmp).status;
+    delete_copy(&tmp, root)?;
+    Ok(status)
+}
+
 /// Solo con confirmación explícita del usuario (spec 7.6).
 pub fn fix_perms(path: &Path) -> io::Result<()> {
     fs::set_permissions(path, fs::Permissions::from_mode(0o600))
@@ -315,6 +330,28 @@ mod tests {
             check(&kg, &t.0.join("no-existe")).status,
             KeyStatus::Missing
         );
+    }
+
+    #[test]
+    fn probe_con_permisos_amplios_no_toca_el_archivo() {
+        let Some(kg) = keygen() else { return };
+        let t = TempDir::new("probe");
+        let root = t.0.join("keys");
+        let k = fixture(&kg, &t.0, "id", "");
+        let publ = k.with_extension("pub");
+        chmod(&k, 0o644);
+        chmod(&publ, 0o644);
+        assert_eq!(probe(&kg, &k, &root).unwrap(), KeyStatus::Ok);
+        assert_eq!(probe(&kg, &publ, &root).unwrap(), KeyStatus::NotAKey);
+        assert_eq!((mode(&k), mode(&publ)), (0o644, 0o644), "sin chmod");
+        assert_eq!(
+            fs::read_dir(&root).unwrap().count(),
+            0,
+            "sin copias temporales"
+        );
+        chmod(&k, 0o600);
+        assert_eq!(probe(&kg, &k, &root).unwrap(), KeyStatus::Ok);
+        assert_eq!(probe(&kg, &t.0, &root).unwrap(), KeyStatus::NotAKey);
     }
 
     #[test]

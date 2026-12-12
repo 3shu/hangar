@@ -127,9 +127,18 @@ pub fn key_register(
 
     if !import {
         if !c.perms_ok {
+            // Antes de pedir el chmod: que sea una llave (sin tocar el original).
+            let status = keys::probe(&kg, &src, &root.0).map_err(|_| {
+                AppError::InvalidArgument("no es una llave privada de OpenSSH".into())
+            })?;
+            usable(&KeyCheck {
+                status,
+                ..c.clone()
+            })?;
             if !fix_perms {
                 return Err(AppError::NeedsConfirmation(format!(
-                    "permisos {:04o}: OpenSSH exige 0600",
+                    "{}: permisos {:04o}, OpenSSH exige 0600",
+                    src.display(),
                     c.mode
                 )));
             }

@@ -95,7 +95,10 @@ export function KeyPanel({ keys, onChange }: { keys: Key[]; onChange: () => Prom
             {t.keyPath}
             <input
               value={adding.path}
-              onChange={(e) => setAdding({ ...adding, path: e.target.value })}
+              onChange={(e) => {
+                setConfirmPerms(null); // la confirmación era para la ruta anterior
+                setAdding({ ...adding, path: e.target.value });
+              }}
               placeholder="/Users/…/.ssh/aws.pem"
               required
             />
@@ -113,7 +116,10 @@ export function KeyPanel({ keys, onChange }: { keys: Key[]; onChange: () => Prom
             <input
               type="checkbox"
               checked={adding.import}
-              onChange={(e) => setAdding({ ...adding, import: e.target.checked })}
+              onChange={(e) => {
+                setConfirmPerms(null);
+                setAdding({ ...adding, import: e.target.checked });
+              }}
             />{" "}
             {t.keyImport}
           </label>
