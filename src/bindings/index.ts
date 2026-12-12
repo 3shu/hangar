@@ -274,9 +274,6 @@ export type Server_Serialize = {
 	id: number,
 } & ServerInput_Serialize;
 
-/**  Sin `queued`: el MVP no tiene cola, cada transferencia arranca al crearse. */
-export type Status = "running" | "completed" | "failed" | "canceled";
-
 /**
  *  Cómo se llega al servidor: un alias de `~/.ssh/config` (la configuración vive
  *  allí y se lee con `ssh -G`) o host/puerto/usuario explícitos.
@@ -306,14 +303,14 @@ export type TransferFinished = TransferFinished_Serialize | TransferFinished_Des
 
 export type TransferFinished_Deserialize = {
 	id: number,
-	status: Status,
+	status: TransferStatus,
 	bytes: number,
 	error?: string | null,
 };
 
 export type TransferFinished_Serialize = {
 	id: number,
-	status: Status,
+	status: TransferStatus,
 	bytes: number,
 	error: string | null,
 };
@@ -332,9 +329,12 @@ export type TransferProgress = {
 	progress: Progress,
 };
 
+/**  Sin `queued`: el MVP no tiene cola, cada transferencia arranca al crearse. */
+export type TransferStatus = "running" | "completed" | "failed" | "canceled";
+
 export type Transfer_Deserialize = {
 	id: number,
-	status: Status,
+	status: TransferStatus,
 	/**  Bytes transferidos: los del último progreso visto. */
 	bytes: number,
 	error?: string | null,
@@ -345,7 +345,7 @@ export type Transfer_Deserialize = {
 
 export type Transfer_Serialize = {
 	id: number,
-	status: Status,
+	status: TransferStatus,
 	/**  Bytes transferidos: los del último progreso visto. */
 	bytes: number,
 	error: string | null,

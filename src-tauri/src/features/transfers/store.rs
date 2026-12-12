@@ -15,14 +15,14 @@ pub enum Direction {
 /// Sin `queued`: el MVP no tiene cola, cada transferencia arranca al crearse.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub enum Status {
+pub enum TransferStatus {
     Running,
     Completed,
     Failed,
     Canceled,
 }
 
-impl Status {
+impl TransferStatus {
     fn as_sql(self) -> &'static str {
         match self {
             Self::Running => "running",
@@ -59,7 +59,7 @@ pub struct Transfer {
     pub id: u32,
     #[serde(flatten)]
     pub data: TransferInput,
-    pub status: Status,
+    pub status: TransferStatus,
     /// Bytes transferidos: los del último progreso visto.
     #[specta(type = u32)] // `number` en TS: exacto hasta 2^53
     pub bytes: u64,
@@ -89,7 +89,7 @@ fn from_row(r: &Row) -> rusqlite::Result<Transfer> {
             local_path: r.get(3)?,
             remote_path: r.get(4)?,
         },
-        status: Status::from_sql(&r.get::<_, String>(5)?),
+        status: TransferStatus::from_sql(&r.get::<_, String>(5)?),
         bytes: r.get::<_, i64>(6)?.max(0) as u64,
         error: r.get(7)?,
         started_at: r.get(8)?,
@@ -133,7 +133,7 @@ pub fn create(c: &Connection, t: &TransferInput) -> Result<Transfer, StoreError>
 pub fn finish(
     c: &Connection,
     id: u32,
-    status: Status,
+    status: TransferStatus,
     bytes: u64,
     error: Option<&str>,
 ) -> Result<(), StoreError> {
@@ -192,17 +192,17 @@ mod tests {
         let a = create(&c, &t).unwrap();
         assert_eq!(
             (a.status, a.bytes, a.finished_at),
-            (Status::Running, 0, None)
+            (TransferStatus::Running, 0, None)
         );
         assert_eq!(a.data, t);
         let b = create(&c, &t).unwrap();
-        finish(&c, a.id, Status::Completed, 1234, None).unwrap();
-        finish(&c, b.id, Status::Canceled, 10, None).unwrap();
+        finish(&c, a.id, TransferStatus::Completed, 1234, None).unwrap();
+        finish(&c, b.id, TransferStatus::Canceled, 10, None).unwrap();
         let l = list(&c).unwrap();
         assert_eq!(l.iter().map(|x| x.id).collect::<Vec<_>>(), [b.id, a.id]);
-        assert_eq!((l[1].status, l[1].bytes), (Status::Completed, 1234));
+        assert_eq!((l[1].status, l[1].bytes), (TransferStatus::Completed, 1234));
         assert!(l[1].finished_at.is_some());
-        assert_eq!(l[0].status, Status::Canceled);
+        assert_eq!(l[0].status, TransferStatus::Canceled);
     }
 
     #[test]
@@ -210,11 +210,11 @@ mod tests {
         let (c, t) = setup();
         let a = create(&c, &t).unwrap();
         let b = create(&c, &t).unwrap();
-        finish(&c, b.id, Status::Completed, 1, None).unwrap();
+        finish(&c, b.id, TransferStatus::Completed, 1, None).unwrap();
         assert_eq!(fail_interrupted(&c).unwrap(), 1);
         let l = list(&c).unwrap();
         let a = l.iter().find(|x| x.id == a.id).unwrap();
-        assert_eq!(a.status, Status::Failed);
+        assert_eq!(a.status, TransferStatus::Failed);
         assert!(a.error.is_some());
 
         let bad = TransferInput {

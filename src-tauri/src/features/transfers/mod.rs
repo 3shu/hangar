@@ -17,7 +17,7 @@ use crate::features::servers::{self, ssh_config::SshConfigError, store::Environm
 use crate::features::terminal;
 use rsync::{Direction, Progress, RsyncError};
 use runner::{Outcome, Transfers};
-use store::{Status, Transfer, TransferInput};
+use store::{Transfer, TransferInput, TransferStatus};
 
 impl From<RsyncError> for AppError {
     fn from(e: RsyncError) -> Self {
@@ -36,7 +36,7 @@ pub struct TransferProgress {
 #[serde(rename_all = "camelCase")]
 pub struct TransferFinished {
     pub id: u32,
-    pub status: Status,
+    pub status: TransferStatus,
     #[specta(type = u32)] // `number` en TS: exacto hasta 2^53
     pub bytes: u64,
     pub error: Option<String>,
@@ -126,9 +126,9 @@ fn check_local(t: &TransferInput) -> Result<(), AppError> {
 
 fn done(app: &AppHandle, id: u32, outcome: Outcome, bytes: u64) {
     let (status, error) = match outcome {
-        Outcome::Completed => (Status::Completed, None),
-        Outcome::Canceled => (Status::Canceled, None),
-        Outcome::Failed(e) => (Status::Failed, Some(e)),
+        Outcome::Completed => (TransferStatus::Completed, None),
+        Outcome::Canceled => (TransferStatus::Canceled, None),
+        Outcome::Failed(e) => (TransferStatus::Failed, Some(e)),
     };
     if let Some(db) = app.try_state::<Db>()
         && let Err(e) = store::finish(&db.conn(), id, status, bytes, error.as_deref())

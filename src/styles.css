@@ -374,3 +374,24 @@ body,
   color: #f66;
   word-break: break-word;
 }
+
+.transfers progress {
+  width: 100%;
+  height: 6px;
+}
+.transfer-status {
+  font-size: 0.85em;
+  color: #aaa;
+}
+.transfer-status.running {
+  color: #e0b050;
+}
+.transfer-status.completed {
+  color: #6c6;
+}
+.transfer-status.failed {
+  color: #f66;
+}
+.transfers small {
+  overflow-wrap: anywhere;
+}
