@@ -115,6 +115,32 @@ export const en = {
   },
   serverKey: "Key",
   serverKeyNone: "None (ssh-agent / ~/.ssh/config)",
+  tunnels: "Tunnels",
+  tunnelAdd: "Add tunnel",
+  tunnelNone: "No tunnels",
+  tunnelName: "Name",
+  tunnelKindLabel: "Type",
+  tunnelKind: {
+    local: "Local (-L)",
+    remote: "Remote (-R)",
+    dynamic: "SOCKS (-D)",
+  },
+  tunnelRemote: "remote",
+  tunnelListenPort: "Listen port",
+  tunnelTargetHost: "Target host",
+  tunnelTargetPort: "Target port",
+  tunnelBadPort: "Ports must be whole numbers between 1 and 65535",
+  tunnelStart: "Start",
+  tunnelStop: "Stop",
+  tunnelEdit: "Edit",
+  tunnelDelete: "Delete",
+  tunnelState: {
+    stopped: "Stopped",
+    starting: "Starting…",
+    active: "Active",
+    retrying: (n: number) => `Retrying (attempt ${n})`,
+    failed: "Failed",
+  },
 };
 
 export type Messages = typeof en;

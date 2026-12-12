@@ -11,6 +11,7 @@ use crate::core::locale::UiLanguage;
 use crate::core::process::ProcessManager;
 use crate::features::servers;
 use crate::features::terminal::{self, TerminalExited, session::Terminals};
+use crate::features::tunnels::{self, supervisor::TunnelStatus, supervisor::Tunnels};
 use crate::features::vpn::{self, service::Vpn, service::VpnStatus};
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -69,8 +70,14 @@ fn specta_builder() -> Builder<tauri::Wry> {
             servers::key_check,
             servers::key_register,
             servers::key_delete,
+            tunnels::tunnel_list,
+            tunnels::tunnel_create,
+            tunnels::tunnel_update,
+            tunnels::tunnel_delete,
+            tunnels::tunnel_start,
+            tunnels::tunnel_stop,
         ])
-        .events(collect_events![TerminalExited, VpnStatus])
+        .events(collect_events![TerminalExited, VpnStatus, TunnelStatus])
         .typ::<AppError>()
 }
 
@@ -105,6 +112,14 @@ pub fn run() {
             vpn.reconcile();
             vpn.watch_network();
             app.manage(vpn);
+            let handle = app.handle().clone();
+            let pm = app.state::<ProcessManager>().inner().clone();
+            app.manage(Tunnels::new(pm, move |s| {
+                if let Err(e) = tauri_specta::Event::emit(&s, &handle) {
+                    tracing::warn!(error = %e, "no se pudo emitir el estado del túnel");
+                }
+            }));
+            tunnels::autostart(app.handle());
             tracing::info!(version = %app.package_info().version, "Hangar iniciado");
             Ok(())
         })
@@ -112,6 +127,10 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
+                // Antes que shutdown_all: un supervisor vivo relanzaría su ssh.
+                if let Some(t) = app.try_state::<Tunnels>() {
+                    t.stop_all();
+                }
                 app.state::<ProcessManager>().shutdown_all();
                 // Salir termina la VPN (spec 6.3): va por el socket, sin privilegios.
                 if let Some(vpn) = app.try_state::<Vpn>() {

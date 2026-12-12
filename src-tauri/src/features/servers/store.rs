@@ -111,8 +111,7 @@ pub fn validate(mut s: ServerInput) -> Result<ServerInput, StoreError> {
         }
         Target::Host { host, port, user } => {
             *host = host.trim().to_owned();
-            let ok = |c: char| c.is_ascii_alphanumeric() || ".-:".contains(c);
-            if !arg_ok(host, 253) || !host.chars().all(ok) {
+            if !host_ok(host) {
                 return Err(Invalid("host inválido: nombre DNS, IPv4 o IPv6"));
             }
             if *port == Some(0) {
@@ -132,6 +131,12 @@ pub fn validate(mut s: ServerInput) -> Result<ServerInput, StoreError> {
         }
     }
     Ok(s)
+}
+
+/// Nombre DNS, IPv4 o IPv6: nada que `ssh` lea como opción.
+pub(crate) fn host_ok(host: &str) -> bool {
+    let ok = |c: char| c.is_ascii_alphanumeric() || ".-:".contains(c);
+    arg_ok(host, 253) && host.chars().all(ok)
 }
 
 fn arg_ok(v: &str, max: usize) -> bool {
@@ -174,7 +179,7 @@ fn target_cols(t: &Target) -> (Option<&str>, Option<&str>, Option<u16>, Option<&
 }
 
 /// Código extendido de la restricción violada, si lo es.
-pub(super) fn constraint(e: &rusqlite::Error) -> Option<std::ffi::c_int> {
+pub(crate) fn constraint(e: &rusqlite::Error) -> Option<std::ffi::c_int> {
     e.sqlite_error().map(|f| f.extended_code.get())
 }
 
@@ -261,7 +266,18 @@ pub fn update(c: &Connection, id: u32, s: ServerInput) -> Result<Server, StoreEr
 
 /// Solo borra la fila; ningún archivo del usuario (spec 7.6).
 pub fn delete(c: &Connection, id: u32) -> Result<(), StoreError> {
-    match c.execute("DELETE FROM servers WHERE id = ?1", [id])? {
+    let n = c
+        .execute("DELETE FROM servers WHERE id = ?1", [id])
+        .map_err(|e| {
+            // ON DELETE RESTRICT llega como SQLITE_CONSTRAINT_TRIGGER; la única
+            // restricción al borrar un servidor es la FK de tunnels.
+            if e.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) {
+                StoreError::Invalid("el servidor tiene túneles; bórralos antes")
+            } else {
+                e.into()
+            }
+        })?;
+    match n {
         0 => Err(StoreError::NotFound),
         _ => Ok(()),
     }
@@ -338,6 +354,27 @@ mod tests {
             Err(StoreError::NotFound)
         ));
         assert_eq!(list(&c).unwrap(), [b]);
+    }
+
+    #[test]
+    fn borrar_servidor_con_tuneles() {
+        let c = test_conn();
+        let s = create(&c, alias("web", "a")).unwrap();
+        c.execute(
+            "INSERT INTO tunnels (server_id, name, kind, listen_port) VALUES (?1, 't', 'dynamic', 1080)",
+            [s.id],
+        )
+        .unwrap();
+        let r = delete(&c, s.id);
+        assert!(
+            matches!(
+                r,
+                Err(StoreError::Invalid(
+                    "el servidor tiene túneles; bórralos antes"
+                ))
+            ),
+            "{r:?}"
+        );
     }
 
     #[test]

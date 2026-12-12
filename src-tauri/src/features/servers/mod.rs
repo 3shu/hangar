@@ -86,7 +86,7 @@ pub fn server_delete(db: State<'_, Db>, id: u32) -> AppResult<()> {
 }
 
 /// Destino del servidor y ruta de su llave, si tiene.
-fn target_and_key(db: &Db, id: u32) -> AppResult<(Target, Option<String>)> {
+pub(crate) fn target_and_key(db: &Db, id: u32) -> AppResult<(Target, Option<String>)> {
     let c = db.conn();
     let s = store::get(&c, id)?.data;
     let key = s.key_id.map(|k| keys::get(&c, k)).transpose()?;

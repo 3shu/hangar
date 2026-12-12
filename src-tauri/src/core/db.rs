@@ -35,6 +35,18 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE servers ADD COLUMN key_id INTEGER REFERENCES keys(id) ON DELETE RESTRICT;",
     // 3: VPN requerida (spec 7.3): id de carpeta del perfil; los perfiles no viven en SQLite.
     "ALTER TABLE servers ADD COLUMN vpn_profile TEXT;",
+    // 4: túneles (spec 7.4). `enabled` es el estado deseado.
+    "CREATE TABLE tunnels (
+        id          INTEGER PRIMARY KEY,
+        server_id   INTEGER NOT NULL REFERENCES servers(id) ON DELETE RESTRICT,
+        name        TEXT NOT NULL UNIQUE,
+        kind        TEXT NOT NULL CHECK (kind IN ('local', 'remote', 'dynamic')),
+        listen_port INTEGER NOT NULL CHECK (listen_port BETWEEN 1024 AND 65535),
+        target_host TEXT,
+        target_port INTEGER CHECK (target_port BETWEEN 1 AND 65535),
+        enabled     INTEGER NOT NULL DEFAULT 0,
+        CHECK ((kind = 'dynamic') = (target_host IS NULL AND target_port IS NULL))
+    ) STRICT;",
 ];
 
 #[derive(Debug, thiserror::Error)]
