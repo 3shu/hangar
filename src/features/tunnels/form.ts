@@ -1,4 +1,4 @@
-import type { TunnelInput_Deserialize, TunnelKind, Tunnel_Serialize } from "../../bindings";
+import type { TunnelInput_Deserialize, TunnelKind, TunnelState, Tunnel_Serialize } from "../../bindings";
 
 /** Estado del formulario: todo texto, como lo dan los <input>. */
 export interface TunnelForm {
@@ -52,4 +52,15 @@ export function describeTunnel(t: Tunnel_Serialize, remote: string): string {
     case "remote":
       return `${remote} :${t.listenPort} → ${dest}`;
   }
+}
+
+/**
+ * La lista de `tunnelList` es una foto que puede llegar después de un evento más
+ * nuevo: el último estado recibido por evento gana.
+ */
+export function withLatest<T extends { id: number; state: TunnelState }>(list: T[], latest: Map<number, TunnelState>): T[] {
+  return list.map((x) => {
+    const s = latest.get(x.id);
+    return s ? { ...x, state: s } : x;
+  });
 }

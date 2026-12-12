@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { commands, events, type AppError, type TunnelKind, type TunnelState, type TunnelView_Serialize } from "../../bindings";
 import { t } from "../../i18n";
-import { describeTunnel, emptyTunnel, fromTunnel, toInput, type TunnelForm } from "./form";
+import { describeTunnel, emptyTunnel, fromTunnel, toInput, withLatest, type TunnelForm } from "./form";
 
 const KINDS: TunnelKind[] = ["local", "remote", "dynamic"];
 
@@ -24,10 +24,13 @@ export function TunnelSection({ serverId }: { serverId: number }) {
   // `id: null` = alta nueva.
   const [editing, setEditing] = useState<{ id: number | null; form: TunnelForm } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Último estado por evento: gana a una lista que llegue más tarde con una foto vieja.
+  const latest = useRef(new Map<number, TunnelState>());
 
   const refresh = useCallback(async () => {
     try {
-      setTunnels((await commands.tunnelList()).filter((x) => x.serverId === serverId));
+      const list = (await commands.tunnelList()).filter((x) => x.serverId === serverId);
+      setTunnels(withLatest(list, latest.current));
     } catch (e) {
       setNotice(t.error(message(e)));
     }
@@ -40,9 +43,10 @@ export function TunnelSection({ serverId }: { serverId: number }) {
   }, [refresh]);
 
   useEffect(() => {
-    const off = events.tunnelStatus.listen(({ payload }) =>
-      setTunnels((ts) => ts.map((x) => (x.id === payload.id ? { ...x, state: payload.state } : x))),
-    );
+    const off = events.tunnelStatus.listen(({ payload }) => {
+      latest.current.set(payload.id, payload.state);
+      setTunnels((ts) => withLatest(ts, latest.current));
+    });
     return () => {
       off.then((f) => f());
     };

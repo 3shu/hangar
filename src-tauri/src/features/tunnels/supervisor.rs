@@ -87,6 +87,8 @@ const TICK: Duration = Duration::from_millis(200);
 /// Tiempo vivo tras `Authenticated to` para dar por bueno el reenvío.
 const SETTLE: Duration = Duration::from_secs(1);
 const KEEP_LINES: usize = 50;
+/// Espera máxima a que el lector de stderr vacíe lo pendiente tras terminar.
+const READER_GRACE: Duration = Duration::from_millis(100);
 
 impl Tunnels {
     pub fn new(pm: ProcessManager, emit: impl Fn(TunnelStatus) + Send + Sync + 'static) -> Self {
@@ -194,9 +196,12 @@ fn supervise(
             Err(e) => return states.set(id, failed(&e.to_string())),
         };
         let log = Arc::new(Mutex::new(Log::default()));
-        let reader = stderr.map(|err| {
+        // El lector avisa al terminar soltando `done`; no se le hace join.
+        let (done, reader_done) = mpsc::channel::<()>();
+        if let Some(err) = stderr {
             let log = log.clone();
             std::thread::spawn(move || {
+                let _done = done;
                 for line in BufReader::new(err).lines().map_while(Result::ok) {
                     let mut l = lock(&log);
                     if l.authenticated.is_none() && line.contains("Authenticated to") {
@@ -207,8 +212,8 @@ fn supervise(
                     }
                     l.lines.push_back(line);
                 }
-            })
-        });
+            });
+        }
 
         let mut cut = false;
         loop {
@@ -236,9 +241,9 @@ fn supervise(
         if let Err(e) = pm.terminate(pid) {
             tracing::warn!(id, error = %e, "no se pudo terminar el túnel");
         }
-        if let Some(r) = reader {
-            let _ = r.join(); // stderr cerrado: el grupo ya no existe
-        }
+        // Normalmente stderr ya se cerró con el grupo. Un nieto fuera del grupo
+        // (ProxyCommand con setsid) puede tenerlo abierto: no se le espera más.
+        let _ = reader_done.recv_timeout(READER_GRACE);
         if cut {
             return states.set(id, TunnelState::Stopped);
         }
@@ -409,6 +414,27 @@ mod tests {
         };
         wait_state(&t, 1, |s| *s == failed);
         assert!(!called.load(Ordering::SeqCst));
+    }
+
+    /// Un nieto fuera del grupo (ProxyCommand que hace setsid) hereda stderr: el
+    /// supervisor no debe quedarse esperando a que lo cierre.
+    #[test]
+    fn nieto_con_stderr_no_bloquea() {
+        let (t, _, _) = new();
+        t.start(
+            1,
+            None,
+            sh("perl -MPOSIX -e 'POSIX::setsid(); sleep 3603' & echo 'Connection refused' >&2; exit 255"),
+        );
+        wait_state(&t, 1, |s| matches!(s, TunnelState::Retrying { .. }));
+        let started = Instant::now();
+        t.stop(1);
+        let _ = Command::new("pkill").args(["-f", "sleep 3603"]).status();
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            started.elapsed()
+        );
     }
 
     #[test]

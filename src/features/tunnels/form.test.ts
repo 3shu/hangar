@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { describeTunnel, emptyTunnel, fromTunnel, toInput } from "./form.ts";
+import { describeTunnel, emptyTunnel, fromTunnel, toInput, withLatest } from "./form.ts";
 
 const pg = { ...emptyTunnel, name: "pg", listenPort: " 15432 ", targetHost: " db ", targetPort: "5432" };
 
@@ -45,4 +45,11 @@ test("describeTunnel para los tres tipos", () => {
     describeTunnel({ ...base, kind: "remote", listenPort: 9000, targetHost: "localhost", targetPort: 3000 }, "remoto"),
     "remoto :9000 → localhost:3000",
   );
+});
+
+test("los estados de los eventos ganan a la lista", () => {
+  const row = { id: 1, serverId: 1, name: "t", enabled: true, kind: "dynamic" as const, listenPort: 1080, targetHost: null, targetPort: null };
+  const list = [{ ...row, state: { kind: "starting" as const } }, { ...row, id: 2, state: { kind: "stopped" as const } }];
+  const merged = withLatest(list, new Map([[1, { kind: "active" as const }]]));
+  assert.deepEqual(merged.map((x) => x.state.kind), ["active", "stopped"]);
 });
