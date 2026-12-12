@@ -1,5 +1,7 @@
 pub mod env;
 pub mod session;
+#[allow(dead_code)] // se usa en la Task 2
+pub mod ssh;
 
 use std::path::Path;
 
