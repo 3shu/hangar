@@ -51,7 +51,8 @@ export function ServerPanel() {
   const [keys, setKeys] = useState<Key[]>([]);
   const [vpnProfiles, setVpnProfiles] = useState<string[]>([]);
   const [vpn, setVpn] = useState<VpnStatus_Serialize>({ state: "disconnected", profile: null, detail: null });
-  const [reach, setReach] = useState<ReachResult_Serialize | "checking" | null>(null);
+  // Atado al id: una comprobación lenta de A no debe mostrarse bajo B.
+  const [reachOf, setReachOf] = useState<{ id: number; r: ReachResult_Serialize | "checking" } | null>(null);
   const [switching, setSwitching] = useState(false);
   // `id: null` = alta nueva.
   const [editing, setEditing] = useState<{ id: number | null; form: Form } | null>(null);
@@ -87,7 +88,6 @@ export function ServerPanel() {
     setEditing({ id, form });
     setConfirmDelete(false);
     setEffective(null);
-    setReach(null);
     setNotice(null);
     // Perfiles importados desde la barra de VPN después de abrir el panel.
     commands.vpnProfiles().then(setVpnProfiles);
@@ -134,12 +134,14 @@ export function ServerPanel() {
   };
 
   const check = async () => {
-    if (editing?.id == null) return;
-    setReach("checking");
+    const id = editing?.id;
+    if (id == null) return;
+    setReachOf({ id, r: "checking" });
     try {
-      setReach(await commands.serverCheck(editing.id));
+      const r = await commands.serverCheck(id);
+      setReachOf((cur) => (cur?.id === id ? { id, r } : cur));
     } catch (e) {
-      setReach(null);
+      setReachOf((cur) => (cur?.id === id ? null : cur));
       setNotice(t.error(message(e)));
     }
   };
@@ -215,6 +217,7 @@ export function ServerPanel() {
     }
   };
 
+  const reach = reachOf && reachOf.id === editing?.id ? reachOf.r : null;
   const f = editing?.form;
   return (
     <aside className="servers">

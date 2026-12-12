@@ -5,6 +5,7 @@ use std::io::{self, Read};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -72,10 +73,15 @@ pub fn classify(success: bool, stderr: &str) -> Reach {
     }
 }
 
-/// Ejecuta la comprobación en un grupo propio; al vencer `limit` se mata el grupo
-/// entero (ssh y su `ProxyCommand`).
-// ponytail: fuera del ProcessManager; dura como mucho `limit`. Registrarlo si
-// salir de la app a mitad de una comprobación llega a dejar procesos.
+/// Lo que se conserva de stderr; el resto se drena y se descarta.
+const STDERR_KEEP: u64 = 4096;
+
+/// Ejecuta la comprobación en un grupo propio. Al terminar (o al vencer `limit`)
+/// se mata el grupo entero: ssh, su `ProxyCommand` y cualquier hijo que dejara
+/// con el stderr abierto. stderr se lee en otro hilo, con tope, para que ni un
+/// ssh verboso ni un hijo rezagado alarguen la espera.
+// ponytail: fuera del ProcessManager; dura como mucho `limit`. Un helper que haga
+// `setsid` escapa del grupo; registrarlo si llega a pasar.
 pub fn run(cmd: &mut Command, limit: Duration) -> io::Result<ReachResult> {
     let start = Instant::now();
     let mut child = cmd
@@ -85,22 +91,36 @@ pub fn run(cmd: &mut Command, limit: Duration) -> io::Result<ReachResult> {
         .process_group(0)
         .spawn()?;
     let pgid = child.id() as i32;
+    let (tx, rx) = mpsc::channel();
+    if let Some(mut e) = child.stderr.take() {
+        std::thread::spawn(move || {
+            let mut kept = Vec::new();
+            let _ = (&mut e).take(STDERR_KEEP).read_to_end(&mut kept);
+            let _ = io::copy(&mut e, &mut io::sink());
+            let _ = tx.send(kept);
+        });
+    }
     let status = loop {
         if let Some(s) = child.try_wait()? {
             break Some(s);
         }
         if start.elapsed() >= limit {
-            // SAFETY: killpg no toca memoria; pgid > 0 es el grupo recién creado.
-            unsafe { libc::killpg(pgid, libc::SIGKILL) };
-            let _ = child.wait();
             break None;
         }
         std::thread::sleep(Duration::from_millis(50));
     };
-    let mut err = String::new();
-    if let Some(mut e) = child.stderr.take() {
-        let _ = e.read_to_string(&mut err); // ya terminó: no bloquea
+    // SAFETY: killpg no toca memoria; pgid > 0 es el grupo que creamos. Si ya no
+    // queda nadie en él, solo devuelve ESRCH.
+    unsafe { libc::killpg(pgid, libc::SIGKILL) };
+    if status.is_none() {
+        let _ = child.wait();
     }
+    // Tras matar el grupo el pipe se cierra enseguida; el tope cubre a un hijo
+    // que escapara del grupo.
+    let err = rx
+        .recv_timeout(Duration::from_millis(500))
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default();
     let elapsed_ms = start.elapsed().as_millis().min(u32::MAX as u128) as u32;
     let detail = err
         .lines()
@@ -275,6 +295,51 @@ mod tests {
             .status()
             .unwrap();
         assert!(!left.success(), "el ProxyCommand quedó huérfano");
+    }
+
+    #[test]
+    fn hijo_en_segundo_plano_no_alarga_la_comprobacion() {
+        let t = TempDir::new("fondo");
+        let Some(mut c) = ssh(&t) else { return };
+        // El ProxyCommand sale pero deja un hijo con el stderr de ssh abierto; ssh
+        // termina por su ConnectTimeout (5 s) y la lectura no debe esperar al hijo.
+        c.args(["-o", "ProxyCommand=sleep 39 & exit 1"]);
+        let start = Instant::now();
+        let r = run(
+            c.args(check_args(&host("h", None, None), None)),
+            Duration::from_secs(5),
+        )
+        .unwrap();
+        assert!(
+            start.elapsed() < Duration::from_secs(8),
+            "{:?}",
+            start.elapsed()
+        );
+        assert_ne!(r.reach, Reach::Ok);
+        let left = Command::new("pgrep")
+            .args(["-f", "sleep 39"])
+            .status()
+            .unwrap();
+        assert!(!left.success(), "el hijo quedó vivo");
+    }
+
+    #[test]
+    fn stderr_enorme_no_bloquea() {
+        let t = TempDir::new("verboso");
+        let Some(mut c) = ssh(&t) else { return };
+        c.args(["-o", "ProxyCommand=head -c 300000 /dev/zero >&2; exit 1"]);
+        let start = Instant::now();
+        let r = run(
+            c.args(check_args(&host("h", None, None), None)),
+            Duration::from_secs(5),
+        )
+        .unwrap();
+        assert!(
+            start.elapsed() < Duration::from_secs(3),
+            "{:?}",
+            start.elapsed()
+        );
+        assert_ne!(r.reach, Reach::Timeout);
     }
 
     fn docker(args: &[&str]) -> Option<String> {
