@@ -54,6 +54,12 @@ export const commands = {
 	 * `reach::LIMIT` y no debe bloquear el hilo principal.
 	 */
 	serverCheck: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<ReachResult_Serialize>("server_check", { id }, options),
+	/**
+	 * Abre `ssh` al servidor en una pestaña de terminal: interactiva, así que aquí se
+	 * acepta una host key nueva (R4). ControlMaster sin persistencia: esta sesión es
+	 * el maestro y al cerrarla se cierra la conexión compartida.
+	 */
+	terminalOpenSsh: (id: number, cols: number, rows: number, output: Channel<ArrayBuffer>, options?: InvokeOptions) => __TAURI_INVOKE<number>("terminal_open_ssh", { id, cols, rows, output }, options),
 	keyList: (options?: InvokeOptions) => __TAURI_INVOKE<Key[]>("key_list", undefined, options),
 	/** Estado actual en disco (no se guarda). */
 	keyCheck: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<KeyCheck>("key_check", { id }, options),

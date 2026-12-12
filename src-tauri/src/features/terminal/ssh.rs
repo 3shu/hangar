@@ -177,4 +177,82 @@ mod tests {
         std::os::unix::fs::symlink(&real, hcm(&t.0)).unwrap();
         assert_eq!(control_dir(&t.0), None);
     }
+
+    /// La sesión en un PTY real: pregunta la huella, la acepta y deja el socket
+    /// del maestro. `cargo test -- --ignored terminal_ssh_contenedor`.
+    #[test]
+    #[ignore]
+    fn terminal_ssh_contenedor() {
+        use crate::features::servers::sshd_fixture::{Sshd, keygen};
+        use portable_pty::{CommandBuilder, PtySize, native_pty_system};
+        use std::io::{Read, Write};
+        use std::sync::mpsc;
+        use std::time::{Duration, Instant};
+
+        let t = TempDir::new("pty");
+        let key = keygen(&t.0, "id");
+        let sshd = Sshd::start(&key.with_extension("pub"));
+        let control = control_dir(&t.0).unwrap();
+        fs::write(t.0.join("config"), b"").unwrap();
+
+        let target = Target::Host {
+            host: "127.0.0.1".into(),
+            port: Some(sshd.port),
+            user: Some("hangar".into()),
+        };
+        let mut cmd = CommandBuilder::new("ssh");
+        cmd.arg("-F");
+        cmd.arg(t.0.join("config"));
+        cmd.arg("-o");
+        cmd.arg(format!("UserKnownHostsFile={}", t.0.join("kh").display()));
+        cmd.args(["-o", "GlobalKnownHostsFile=/dev/null"]);
+        cmd.args(ssh_args(&target, key.to_str(), Some(&control)));
+        cmd.env_remove("SSH_AUTH_SOCK");
+
+        let pair = native_pty_system()
+            .openpty(PtySize {
+                rows: 24,
+                cols: 80,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .unwrap();
+        let mut child = pair.slave.spawn_command(cmd).unwrap();
+        drop(pair.slave);
+        let mut reader = pair.master.try_clone_reader().unwrap();
+        let mut writer = pair.master.take_writer().unwrap();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            while let Ok(n) = reader.read(&mut buf) {
+                if n == 0 || tx.send(buf[..n].to_vec()).is_err() {
+                    break;
+                }
+            }
+        });
+        let mut seen = String::new();
+        let mut wait_for = |needle: &str| {
+            let start = Instant::now();
+            while !seen.contains(needle) {
+                let left = Duration::from_secs(10).saturating_sub(start.elapsed());
+                match rx.recv_timeout(left) {
+                    Ok(b) => seen.push_str(&String::from_utf8_lossy(&b)),
+                    Err(_) => panic!("no apareció {needle:?}: {seen}"),
+                }
+            }
+        };
+
+        wait_for("authenticity of host");
+        writer.write_all(b"yes\n").unwrap();
+        wait_for("Permanently added");
+        let start = Instant::now();
+        while fs::read_dir(&control).unwrap().next().is_none() {
+            assert!(
+                start.elapsed() < Duration::from_secs(10),
+                "sin socket del maestro"
+            );
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        child.kill().unwrap();
+    }
 }

@@ -146,6 +146,7 @@ pub fn check(ssh: &Path, t: &Target, key: Option<&str>) -> io::Result<ReachResul
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::features::servers::sshd_fixture::{Sshd, keygen};
     use std::fs;
     use std::path::PathBuf;
     use std::time::Instant;
@@ -342,75 +343,15 @@ mod tests {
         assert_ne!(r.reach, Reach::Timeout);
     }
 
-    fn docker(args: &[&str]) -> Option<String> {
-        let o = Command::new("docker").args(args).output().ok()?;
-        o.status
-            .success()
-            .then(|| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-    }
-
-    fn keygen(dir: &Path, name: &str) -> PathBuf {
-        let p = dir.join(name);
-        let ok = Command::new("ssh-keygen")
-            .args(["-q", "-t", "ed25519", "-N", "", "-f"])
-            .arg(&p)
-            .status()
-            .unwrap()
-            .success();
-        assert!(ok);
-        p
-    }
-
     /// Contra un `sshd` real en Docker: `cargo test -- --ignored contenedor_sshd`.
     #[test]
     #[ignore]
     fn contenedor_sshd() {
         let t = TempDir::new("sshd");
-        let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/tests-fixtures/sshd");
-        docker(&["build", "-q", "-t", "hangar-sshd-test", fixture]).expect("docker build");
         let good = keygen(&t.0, "good");
         let bad = keygen(&t.0, "bad");
-        let pubkey = fs::read_to_string(good.with_extension("pub")).unwrap();
-        let id = docker(&[
-            "run",
-            "-d",
-            "--rm",
-            "-p",
-            "127.0.0.1::22",
-            "-e",
-            &format!("PUBKEY={}", pubkey.trim()),
-            "hangar-sshd-test",
-        ])
-        .expect("docker run");
-        struct Stop(String);
-        impl Drop for Stop {
-            fn drop(&mut self) {
-                let _ = Command::new("docker").args(["rm", "-f", &self.0]).output();
-            }
-        }
-        let _stop = Stop(id.clone());
-        let port: u16 = docker(&["port", &id, "22"])
-            .unwrap()
-            .rsplit(':')
-            .next()
-            .unwrap()
-            .parse()
-            .unwrap();
-
-        // Espera a sshd y prepara known_hosts aparte (aún sin usar).
-        let mut scanned = String::new();
-        for _ in 0..50 {
-            let o = Command::new("ssh-keyscan")
-                .args(["-p", &port.to_string(), "127.0.0.1"])
-                .output()
-                .unwrap();
-            scanned = String::from_utf8_lossy(&o.stdout).into_owned();
-            if !scanned.is_empty() {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(200));
-        }
-        assert!(!scanned.is_empty(), "sshd no respondió");
+        let sshd = Sshd::start(&good.with_extension("pub"));
+        let (port, scanned) = (sshd.port, sshd.scanned.clone());
 
         let target = host("127.0.0.1", Some(port), Some("hangar"));
         let check = |key: &Path| {

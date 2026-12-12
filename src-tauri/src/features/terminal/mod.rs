@@ -1,8 +1,8 @@
 pub mod env;
 pub mod session;
-#[allow(dead_code)] // se usa en la Task 2
 pub mod ssh;
 
+use std::ffi::OsStr;
 use std::path::Path;
 
 use portable_pty::{CommandBuilder, PtySize};
@@ -29,7 +29,7 @@ pub struct TerminalExited {
     pub id: u32,
 }
 
-fn size(cols: u16, rows: u16) -> AppResult<PtySize> {
+pub(crate) fn size(cols: u16, rows: u16) -> AppResult<PtySize> {
     if !(1..=1000).contains(&cols) || !(1..=1000).contains(&rows) {
         return Err(AppError::InvalidArgument(format!("tamaño {cols}x{rows}")));
     }
@@ -39,6 +39,29 @@ fn size(cols: u16, rows: u16) -> AppResult<PtySize> {
         pixel_width: 0,
         pixel_height: 0,
     })
+}
+
+/// `program` con el entorno del PTY (spec R3): TERM, locale UTF-8.
+pub fn pty_command(program: impl AsRef<OsStr>) -> CommandBuilder {
+    let mut cmd = CommandBuilder::new(program);
+    let lang = env::pty_lang(
+        std::env::var("LANG").ok().as_deref(),
+        &crate::core::locale::current_locale_id(),
+        Path::new(env::LOCALE_DIR),
+    );
+    for (k, v) in env::pty_env(lang) {
+        cmd.env(k, v);
+    }
+    cmd
+}
+
+/// Avisa al frontend de que la sesión terminó.
+pub fn notify_exit(app: AppHandle) -> impl FnOnce(u32) + Send + 'static {
+    move |id| {
+        if let Err(e) = (TerminalExited { id }).emit(&app) {
+            tracing::warn!(id, error = %e, "no se pudo avisar del fin de la sesión");
+        }
+    }
 }
 
 /// Abre la shell de login del usuario en un PTY. La salida llega por `output` como bytes.
@@ -52,21 +75,9 @@ pub fn terminal_open(
     output: Sink,
 ) -> AppResult<u32> {
     let size = size(cols, rows)?;
-    let mut cmd = CommandBuilder::new(env::login_shell());
+    let mut cmd = pty_command(env::login_shell());
     cmd.arg("-l");
-    let lang = env::pty_lang(
-        std::env::var("LANG").ok().as_deref(),
-        &crate::core::locale::current_locale_id(),
-        Path::new(env::LOCALE_DIR),
-    );
-    for (k, v) in env::pty_env(lang) {
-        cmd.env(k, v);
-    }
-    Ok(terms.open(&pm, cmd, size, output, move |id| {
-        if let Err(e) = (TerminalExited { id }).emit(&app) {
-            tracing::warn!(id, error = %e, "no se pudo avisar del fin de la sesión");
-        }
-    })?)
+    Ok(terms.open(&pm, cmd, size, output, notify_exit(app))?)
 }
 
 #[tauri::command]

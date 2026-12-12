@@ -2,11 +2,16 @@ pub mod aliases;
 pub mod keys;
 pub mod reach;
 pub mod ssh_config;
+#[cfg(test)]
+pub mod sshd_fixture;
 pub mod store;
 
 use std::path::{Path, PathBuf};
 
-use tauri::State;
+use tauri::{AppHandle, State};
+
+use crate::core::process::ProcessManager;
+use crate::features::terminal::{self, session::Sink, session::Terminals};
 
 use crate::core::db::Db;
 use crate::core::error::{AppError, AppResult};
@@ -94,6 +99,42 @@ pub fn server_effective_config(db: State<'_, Db>, id: u32) -> AppResult<Effectiv
     let (target, key) = target_and_key(&db, id)?; // suelta el lock antes de ssh
     let ssh = crate::core::binaries::resolve("ssh", &[]).ok_or(SshConfigError::NoBinary)?;
     Ok(ssh_config::effective(&ssh, &target, key.as_deref())?)
+}
+
+/// Abre `ssh` al servidor en una pestaña de terminal: interactiva, así que aquí se
+/// acepta una host key nueva (R4). ControlMaster sin persistencia: esta sesión es
+/// el maestro y al cerrarla se cierra la conexión compartida.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub fn terminal_open_ssh(
+    app: AppHandle,
+    pm: State<'_, ProcessManager>,
+    terms: State<'_, Terminals>,
+    db: State<'_, Db>,
+    id: u32,
+    cols: u16,
+    rows: u16,
+    output: Sink,
+) -> AppResult<u32> {
+    let size = terminal::size(cols, rows)?;
+    let (target, key) = target_and_key(&db, id)?;
+    let ssh = crate::core::binaries::resolve("ssh", &[]).ok_or(SshConfigError::NoBinary)?;
+    let control = terminal::ssh::control_dir(Path::new("/tmp"));
+    if control.is_none() {
+        tracing::warn!(
+            id,
+            "sin carpeta de ControlMaster: la conexión no se comparte"
+        );
+    }
+    let mut cmd = terminal::pty_command(ssh);
+    cmd.args(terminal::ssh::ssh_args(
+        &target,
+        key.as_deref(),
+        control.as_deref(),
+    ));
+    let term = terms.open(&pm, cmd, size, output, terminal::notify_exit(app))?;
+    tracing::info!(id, term, "terminal ssh abierta");
+    Ok(term)
 }
 
 /// Comprobación real y no interactiva (`ssh BatchMode`). Asíncrona: tarda hasta
