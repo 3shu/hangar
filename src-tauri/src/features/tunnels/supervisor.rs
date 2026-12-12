@@ -222,8 +222,8 @@ fn supervise(
                 break;
             }
             match pm.try_wait(pid) {
-                Ok(false) => {}
-                Ok(true) => break,
+                Ok(None) => {}
+                Ok(Some(_)) => break,
                 Err(e) => {
                     tracing::warn!(id, error = %e, "no se pudo consultar el túnel");
                     break;

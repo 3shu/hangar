@@ -11,6 +11,7 @@ use crate::core::locale::UiLanguage;
 use crate::core::process::ProcessManager;
 use crate::features::servers;
 use crate::features::terminal::{self, TerminalExited, session::Terminals};
+use crate::features::transfers::{self, TransferFinished, TransferProgress, runner::Transfers};
 use crate::features::tunnels::{self, supervisor::TunnelStatus, supervisor::Tunnels};
 use crate::features::vpn::{self, service::Vpn, service::VpnStatus};
 
@@ -76,8 +77,17 @@ fn specta_builder() -> Builder<tauri::Wry> {
             tunnels::tunnel_delete,
             tunnels::tunnel_start,
             tunnels::tunnel_stop,
+            transfers::transfer_list,
+            transfers::transfer_start,
+            transfers::transfer_cancel,
         ])
-        .events(collect_events![TerminalExited, VpnStatus, TunnelStatus])
+        .events(collect_events![
+            TerminalExited,
+            VpnStatus,
+            TunnelStatus,
+            TransferProgress,
+            TransferFinished
+        ])
         .typ::<AppError>()
 }
 
@@ -120,6 +130,9 @@ pub fn run() {
                 }
             }));
             tunnels::autostart(app.handle());
+            transfers::reconcile(&app.state());
+            let pm = app.state::<ProcessManager>().inner().clone();
+            app.manage(Transfers::new(pm));
             tracing::info!(version = %app.package_info().version, "Hangar iniciado");
             Ok(())
         })
@@ -130,6 +143,10 @@ pub fn run() {
                 // Antes que shutdown_all: un supervisor vivo relanzaría su ssh.
                 if let Some(t) = app.try_state::<Tunnels>() {
                     t.stop_all();
+                }
+                // Quedan como canceladas en el historial.
+                if let Some(t) = app.try_state::<Transfers>() {
+                    t.cancel_all();
                 }
                 app.state::<ProcessManager>().shutdown_all();
                 // Salir termina la VPN (spec 6.3): va por el socket, sin privilegios.

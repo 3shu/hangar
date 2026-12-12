@@ -1,7 +1,7 @@
 # sshd mínimo para pruebas reales (spec §12). La llave pública llega por PUBKEY;
-# las host keys se generan al construir la imagen. Reenvío TCP activo (túneles).
+# las host keys se generan al construir la imagen. Reenvío TCP activo (túneles) y rsync (transferencias).
 FROM alpine:3.21
-RUN apk add --no-cache openssh \
+RUN apk add --no-cache openssh rsync \
  && ssh-keygen -A \
  && adduser -D hangar \
  && sed -i 's/^hangar:!/hangar:*/' /etc/shadow \

@@ -1,9 +1,10 @@
 //! Funciones puras de rsync (ADR-007): versión, argumentos y progreso.
-// ponytail: aún sin uso; quitar cuando el ejecutor de transferencias lo use.
-#![allow(dead_code)]
 
 use std::path::Path;
 
+use serde::Serialize;
+
+pub use super::store::Direction;
 use crate::features::servers::store::Target;
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -16,12 +17,6 @@ pub enum RsyncError {
     RemoteEmpty,
     #[error("no se admiten comillas simples en {0}")]
     Quote(&'static str),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Direction {
-    Upload,
-    Download,
 }
 
 /// `rsync  version 3.5.2  protocol version 33` → Ok; `openrsync` o < 3.1 → error.
@@ -91,6 +86,7 @@ fn ssh_command(
     let mut a: Vec<(String, &'static str)> = vec![(ssh.display().to_string(), "ssh")];
     let mut opt = |v: String, what| a.extend([("-o".to_owned(), ""), (v, what)]);
     opt("BatchMode=yes".into(), "");
+    opt("ConnectTimeout=10".into(), "");
     opt("ServerAliveInterval=15".into(), "");
     opt("ServerAliveCountMax=3".into(), "");
     opt("ControlMaster=no".into(), "");
@@ -125,8 +121,10 @@ fn ssh_command(
         .map(|v| v.join(" "))
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
 pub struct Progress {
+    #[specta(type = u32)] // `number` en TS: exacto hasta 2^53
     pub bytes: u64,
     pub percent: u8,
     pub rate: String,
@@ -217,7 +215,7 @@ mod tests {
         assert_eq!(a[FIXED.len()], "-e");
         assert_eq!(
             a[FIXED.len() + 1],
-            "'/usr/bin/ssh' '-o' 'BatchMode=yes' '-o' 'ServerAliveInterval=15' \
+            "'/usr/bin/ssh' '-o' 'BatchMode=yes' '-o' 'ConnectTimeout=10' '-o' 'ServerAliveInterval=15' \
              '-o' 'ServerAliveCountMax=3' '-o' 'ControlMaster=no' \
              '-o' 'ControlPath=/tmp/hcm-501/%C' '-i' '/Users/me/My Keys/a.pem' \
              '-o' 'IdentitiesOnly=yes' '-p' '2222' '-l' 'deploy'"

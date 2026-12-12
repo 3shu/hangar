@@ -72,12 +72,12 @@ impl ProcessManager {
         Ok((id, pgid, stderr))
     }
 
-    /// `true` si el líder ya terminó. El proceso sigue registrado: el llamador
+    /// `Some(éxito)` si el líder ya terminó. El proceso sigue registrado: el llamador
     /// hace después `terminate(id)`, que recoge lo que quede del grupo.
-    pub fn try_wait(&self, id: u64) -> Result<bool, ProcessError> {
+    pub fn try_wait(&self, id: u64) -> Result<Option<bool>, ProcessError> {
         let mut procs = self.lock();
         let m = procs.get_mut(&id).ok_or(ProcessError::NotFound(id))?;
-        Ok(m.child.try_wait()?.is_some())
+        Ok(m.child.try_wait()?.map(|s| s.success()))
     }
 
     /// Registra un hijo ya lanzado que lidera su propio grupo (p. ej. el de un PTY,
@@ -252,10 +252,11 @@ mod tests {
         let pm = fast();
         let (id, _, _) = pm.spawn("test", sh("exit 3")).unwrap();
         let deadline = Instant::now() + Duration::from_secs(1);
-        while !pm.try_wait(id).unwrap() {
+        while pm.try_wait(id).unwrap().is_none() {
             assert!(Instant::now() < deadline, "no detectó la salida");
             std::thread::sleep(Duration::from_millis(10));
         }
+        assert_eq!(pm.try_wait(id).unwrap(), Some(false)); // exit 3
         pm.terminate(id).unwrap();
         assert_eq!(pm.len(), 0);
     }

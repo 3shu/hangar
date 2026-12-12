@@ -81,11 +81,21 @@ export const commands = {
 	/** Asíncrono: si el túnel ya corría, `start` espera a que el proceso anterior termine. */
 	tunnelStart: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("tunnel_start", { id }, options),
 	tunnelStop: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("tunnel_stop", { id }, options),
+	transferList: (options?: InvokeOptions) => __TAURI_INVOKE<Transfer_Serialize[]>("transfer_list", undefined, options),
+	/**
+	 * Lanza una transferencia. En Production falla con `NeedsConfirmation` hasta que
+	 * se repite con `confirmed`.
+	 */
+	transferStart: (input: TransferInput, confirmed: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Transfer_Serialize>("transfer_start", { input, confirmed }, options),
+	/** Asíncrono: espera a que rsync termine (≤ plazos de terminación). */
+	transferCancel: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("transfer_cancel", { id }, options),
 };
 
 /** Events */
 export const events = {
 	terminalExited: makeEvent<TerminalExited, TerminalExited>("terminal-exited"),
+	transferFinished: makeEvent<TransferFinished_Serialize, TransferFinished_Deserialize>("transfer-finished"),
+	transferProgress: makeEvent<TransferProgress, TransferProgress>("transfer-progress"),
 	tunnelStatus: makeEvent<TunnelStatus, TunnelStatus>("tunnel-status"),
 	vpnStatus: makeEvent<VpnStatus_Serialize, VpnStatus_Deserialize>("vpn-status"),
 };
@@ -139,6 +149,8 @@ export type AppInfo = {
 	name: string,
 	version: string,
 };
+
+export type Direction = "upload" | "download";
 
 export type EffectiveConfig = EffectiveConfig_Serialize | EffectiveConfig_Deserialize;
 
@@ -196,6 +208,13 @@ export type KeyStatus = "ok" |
 "passphrase" | "notAKey" | "missing" | 
 /**  Permisos amplios: `ssh-keygen` la rechazaría; se comprueba tras corregirlos. */
 "unchecked";
+
+export type Progress = {
+	bytes: number,
+	percent: number,
+	rate: string,
+	eta: string,
+};
 
 export type Reach = "ok" | 
 /**  Host nuevo: la primera conexión se hace en una terminal (R4). */
@@ -255,6 +274,9 @@ export type Server_Serialize = {
 	id: number,
 } & ServerInput_Serialize;
 
+/**  Sin `queued`: el MVP no tiene cola, cada transferencia arranca al crearse. */
+export type Status = "running" | "completed" | "failed" | "canceled";
+
 /**
  *  Cómo se llega al servidor: un alias de `~/.ssh/config` (la configuración vive
  *  allí y se lee con `ssh -G`) o host/puerto/usuario explícitos.
@@ -277,6 +299,60 @@ export type Target_Serialize = { kind: "alias"; alias: string } | { kind: "host"
 export type TerminalExited = {
 	id: number,
 };
+
+export type Transfer = Transfer_Serialize | Transfer_Deserialize;
+
+export type TransferFinished = TransferFinished_Serialize | TransferFinished_Deserialize;
+
+export type TransferFinished_Deserialize = {
+	id: number,
+	status: Status,
+	bytes: number,
+	error?: string | null,
+};
+
+export type TransferFinished_Serialize = {
+	id: number,
+	status: Status,
+	bytes: number,
+	error: string | null,
+};
+
+export type TransferInput = {
+	serverId: number,
+	direction: Direction,
+	/**  Absoluta. Con `/` final se copia el contenido de la carpeta (semántica de rsync). */
+	localPath: string,
+	/**  Relativa al home remoto o absoluta. */
+	remotePath: string,
+};
+
+export type TransferProgress = {
+	id: number,
+	progress: Progress,
+};
+
+export type Transfer_Deserialize = {
+	id: number,
+	status: Status,
+	/**  Bytes transferidos: los del último progreso visto. */
+	bytes: number,
+	error?: string | null,
+	/**  Segundos Unix. */
+	startedAt: number,
+	finishedAt?: number | null,
+} & TransferInput;
+
+export type Transfer_Serialize = {
+	id: number,
+	status: Status,
+	/**  Bytes transferidos: los del último progreso visto. */
+	bytes: number,
+	error: string | null,
+	/**  Segundos Unix. */
+	startedAt: number,
+	finishedAt: number | null,
+} & TransferInput;
 
 export type Tunnel = Tunnel_Serialize | Tunnel_Deserialize;
 

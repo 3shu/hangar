@@ -47,6 +47,20 @@ const MIGRATIONS: &[&str] = &[
         enabled     INTEGER NOT NULL DEFAULT 0,
         CHECK ((kind = 'dynamic') = (target_host IS NULL AND target_port IS NULL))
     ) STRICT;",
+    // 5: historial de transferencias rsync (spec 7.5). Se va con su servidor.
+    "CREATE TABLE transfers (
+        id          INTEGER PRIMARY KEY,
+        server_id   INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+        direction   TEXT NOT NULL CHECK (direction IN ('upload', 'download')),
+        local_path  TEXT NOT NULL,
+        remote_path TEXT NOT NULL,
+        status      TEXT NOT NULL DEFAULT 'running'
+                    CHECK (status IN ('running', 'completed', 'failed', 'canceled')),
+        bytes       INTEGER NOT NULL DEFAULT 0,
+        error       TEXT,
+        started_at  INTEGER NOT NULL DEFAULT (unixepoch()),
+        finished_at INTEGER
+    ) STRICT;",
 ];
 
 #[derive(Debug, thiserror::Error)]
