@@ -61,10 +61,6 @@ struct Shared {
 impl ProcessManager {
     /// Inicia `cmd` como líder de un grupo nuevo. Devuelve (id, pgid, stderr),
     /// con stderr solo si `cmd` lo pidió con `Stdio::piped()`.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "lo usa el supervisor de túneles")
-    )]
     pub fn spawn(
         &self,
         owner: &str,
@@ -78,10 +74,6 @@ impl ProcessManager {
 
     /// `true` si el líder ya terminó. El proceso sigue registrado: el llamador
     /// hace después `terminate(id)`, que recoge lo que quede del grupo.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "lo usa el supervisor de túneles")
-    )]
     pub fn try_wait(&self, id: u64) -> Result<bool, ProcessError> {
         let mut procs = self.lock();
         let m = procs.get_mut(&id).ok_or(ProcessError::NotFound(id))?;
@@ -125,7 +117,7 @@ impl ProcessManager {
     }
 
     #[cfg(test)]
-    fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.lock().len()
     }
 
