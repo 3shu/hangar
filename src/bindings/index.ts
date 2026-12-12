@@ -74,11 +74,19 @@ export const commands = {
 	 * importada se borra solo la copia propia (la UI ya pidió confirmación).
 	 */
 	keyDelete: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("key_delete", { id }, options),
+	tunnelList: (options?: InvokeOptions) => __TAURI_INVOKE<TunnelView_Serialize[]>("tunnel_list", undefined, options),
+	tunnelCreate: (input: TunnelInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Tunnel_Serialize>("tunnel_create", { input }, options),
+	tunnelUpdate: (id: number, input: TunnelInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Tunnel_Serialize>("tunnel_update", { id, input }, options),
+	tunnelDelete: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("tunnel_delete", { id }, options),
+	/** Asíncrono: si el túnel ya corría, `start` espera a que el proceso anterior termine. */
+	tunnelStart: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("tunnel_start", { id }, options),
+	tunnelStop: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("tunnel_stop", { id }, options),
 };
 
 /** Events */
 export const events = {
 	terminalExited: makeEvent<TerminalExited, TerminalExited>("terminal-exited"),
+	tunnelStatus: makeEvent<TunnelStatus, TunnelStatus>("tunnel-status"),
 	vpnStatus: makeEvent<VpnStatus_Serialize, VpnStatus_Deserialize>("vpn-status"),
 };
 
@@ -269,6 +277,67 @@ export type Target_Serialize = { kind: "alias"; alias: string } | { kind: "host"
 export type TerminalExited = {
 	id: number,
 };
+
+export type Tunnel = Tunnel_Serialize | Tunnel_Deserialize;
+
+export type TunnelInput = TunnelInput_Serialize | TunnelInput_Deserialize;
+
+export type TunnelInput_Deserialize = {
+	serverId: number,
+	name: string,
+	kind: TunnelKind,
+	listenPort: number,
+	/**  Nulos solo en `Dynamic`. */
+	targetHost?: string | null,
+	targetPort?: number | null,
+};
+
+export type TunnelInput_Serialize = {
+	serverId: number,
+	name: string,
+	kind: TunnelKind,
+	listenPort: number,
+	/**  Nulos solo en `Dynamic`. */
+	targetHost: string | null,
+	targetPort: number | null,
+};
+
+export type TunnelKind = 
+/**  `-L`: puerto local → destino visto desde el servidor. */
+"local" | 
+/**  `-R`: puerto del servidor → destino visto desde este equipo. */
+"remote" | 
+/**  `-D`: proxy SOCKS local. */
+"dynamic";
+
+export type TunnelState = { kind: "stopped" } | { kind: "starting" } | { kind: "active" } | { kind: "retrying"; attempt: number; error: string } | { kind: "failed"; error: string };
+
+export type TunnelStatus = {
+	id: number,
+	state: TunnelState,
+};
+
+export type TunnelView = TunnelView_Serialize | TunnelView_Deserialize;
+
+export type TunnelView_Deserialize = {
+	state: TunnelState,
+} & Tunnel_Deserialize;
+
+export type TunnelView_Serialize = {
+	state: TunnelState,
+} & Tunnel_Serialize;
+
+export type Tunnel_Deserialize = {
+	id: number,
+	/**  Estado deseado: los activos se levantan al abrir la app. */
+	enabled: boolean,
+} & TunnelInput_Deserialize;
+
+export type Tunnel_Serialize = {
+	id: number,
+	/**  Estado deseado: los activos se levantan al abrir la app. */
+	enabled: boolean,
+} & TunnelInput_Serialize;
 
 export type UiLanguage = "en" | "es";
 

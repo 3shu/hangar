@@ -128,6 +128,16 @@ impl Tunnels {
         self.states.set(id, TunnelState::Stopped);
     }
 
+    /// Al salir de la app: corta todos a la vez sin tocar `enabled`. Debe ir antes
+    /// de `shutdown_all`; si no, un hilo vería morir su `ssh` y lo relanzaría.
+    pub fn stop_all(&self) {
+        let runs: Vec<_> = lock(&self.runs).drain().map(|(_, r)| r).collect();
+        for r in &runs {
+            let _ = r.cut.send(());
+        }
+        runs.into_iter().for_each(finish);
+    }
+
     pub fn state(&self, id: u32) -> TunnelState {
         self.states.get(id)
     }
@@ -399,6 +409,25 @@ mod tests {
         };
         wait_state(&t, 1, |s| *s == failed);
         assert!(!called.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn stop_all_para_todos_en_paralelo() {
+        let (t, pm, _) = new();
+        let stubborn = "trap '' HUP; echo 'Authenticated to x' >&2; while :; do sleep 0.05; done";
+        t.start(1, None, sh(stubborn));
+        t.start(2, None, sh(stubborn));
+        wait_state(&t, 1, |s| *s == TunnelState::Active);
+        wait_state(&t, 2, |s| *s == TunnelState::Active);
+        let started = Instant::now();
+        t.stop_all();
+        // En serie serían 2 × 2 s de gracia de SIGHUP.
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "{:?}",
+            started.elapsed()
+        );
+        assert_eq!(pm.len(), 0);
     }
 
     #[test]
