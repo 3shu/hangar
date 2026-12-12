@@ -543,7 +543,7 @@ Estado: `[x]` hecho, `[ ]` pendiente. Se actualiza en cada PR.
 - [x] Terminal SSH sobre el PTY, ControlMaster, `ServerAliveInterval`.
 - [x] Flujo de primera conexión (host key) en terminal.
 - [x] Distinción visual por ambiente (pestaña y franja). La confirmación en Production llega con las primeras acciones sensibles (rsync, Fase 4).
-- [ ] Suspensión/reactivación (R8).
+- [x] Suspensión/reactivación (R8): reconexión de la VPN al despertar (ADR-010) y `ServerAlive` en SSH.
 
 **Puerta:** abrir una sesión SSH real contra el contenedor `sshd` y un servidor real, respetando `known_hosts`, con estado correcto tras suspender el equipo.
 
