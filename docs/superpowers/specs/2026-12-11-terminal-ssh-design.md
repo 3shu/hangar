@@ -24,10 +24,16 @@ primera conexión a un host nuevo ocurre ahí: OpenSSH muestra la huella y el us
   `target_and_key`, resuelve `ssh` con el BinaryResolver y abre el PTY con `Terminals::open`, el mismo
   entorno que la shell local.
 - Argumentos (función pura probada): `-o ControlMaster=auto -o ControlPath=<dir>/%C
-  -o ServerAliveInterval=15 -o ServerAliveCountMax=3` + `target_args(t, key)`. Sin `BatchMode`,
+  -o ControlPersist=no -o ServerAliveInterval=15 -o ServerAliveCountMax=3` + `target_args(t, key)`. Sin `BatchMode`,
   sin tocar `StrictHostKeyChecking`, sin agent forwarding.
-- ControlPath: `$TMPDIR/hcm/%C` (carpeta 0700). Si `len(dir) + 1 + 40 + 17 > 104`, se omiten las
-  opciones de ControlMaster y se registra un aviso: la conexión funciona sin compartir.
+- ControlPath: `/tmp/hcm-<uid>/%C` (carpeta 0700, nuestra y no enlace). El `$TMPDIR` de macOS (48 bytes)
+  no cabe: 48 + 1 + 40 + 17 supera los 104 de `sun_path`. Si no cabe o la carpeta no es nuestra, se omiten
+  las opciones de ControlMaster y se registra un aviso: la conexión funciona sin compartir.
+- `ControlPersist=no` explícito: anula un `ControlPersist` de `~/.ssh/config`.
+- Consecuencias aceptadas de la decisión A: con dos pestañas al mismo host, cerrar la maestra con × corta la
+  otra; escribir `exit` en la maestra la deja abierta (OpenSSH espera a las sesiones multiplexadas) hasta
+  que se cierran las demás. `%C` no incluye la llave: dos servidores con mismo host, puerto y usuario y
+  distinta llave comparten maestro (misma cuenta).
 - La comprobación (`server_check`) no usa ControlMaster: sigue siendo una conexión real e
   independiente.
 - Frontend: `TermSession.openSsh(host, serverId)`. El panel pide la pestaña al workspace con un

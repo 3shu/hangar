@@ -24,6 +24,9 @@ pub fn ssh_args(t: &Target, key: Option<&str>, control: Option<&Path>) -> Vec<St
             "ControlMaster=auto".to_owned(),
             "-o".to_owned(),
             format!("ControlPath={}/%C", d.display()),
+            // Gana a la de ~/.ssh/config (vale el primer valor): sin maestro demonizado.
+            "-o".to_owned(),
+            "ControlPersist=no".to_owned(),
         ]);
     }
     a.extend(
@@ -99,12 +102,14 @@ mod tests {
     fn args_con_control() {
         let a = ssh_args(&alias("web"), None, Some(Path::new("/t/hcm")));
         assert_eq!(
-            a[..8],
+            a[..10],
             [
                 "-o",
                 "ControlMaster=auto",
                 "-o",
                 "ControlPath=/t/hcm/%C",
+                "-o",
+                "ControlPersist=no",
                 "-o",
                 "ServerAliveInterval=15",
                 "-o",
@@ -112,6 +117,8 @@ mod tests {
             ]
         );
         assert_eq!(a[a.len() - 2..], ["--", "web"]);
+        // Un `ControlPersist` de ~/.ssh/config dejaría un maestro fuera del ProcessManager.
+        assert!(a.windows(2).any(|w| w == ["-o", "ControlPersist=no"]));
     }
 
     #[test]
