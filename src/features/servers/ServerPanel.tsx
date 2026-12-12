@@ -406,7 +406,7 @@ export function ServerPanel() {
             </button>
           )}
           {saved && (
-            <button type="button" onClick={() => requestSsh(saved.id, saved.name)}>
+            <button type="button" onClick={() => requestSsh({ id: saved.id, name: saved.name, env: saved.environment })}>
               {t.serverOpenTerminal}
             </button>
           )}
@@ -415,7 +415,7 @@ export function ServerPanel() {
               {t.reach[reach.reach]} · {reach.elapsedMs} ms
               {reach.reach !== "ok" && reach.detail && <small>{reach.detail}</small>}
               {saved && reach.reach === "hostKeyUnknown" && (
-                <button type="button" className="primary" onClick={() => requestSsh(saved.id, saved.name)}>
+                <button type="button" className="primary" onClick={() => requestSsh({ id: saved.id, name: saved.name, env: saved.environment })}>
                   {t.serverOpenTerminalHostKey}
                 </button>
               )}
