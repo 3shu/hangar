@@ -49,6 +49,20 @@ export const commands = {
 	serverEffectiveConfig: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<EffectiveConfig_Serialize>("server_effective_config", { id }, options),
 	/** Alias de `~/.ssh/config` que aún no son servidores, para importarlos. */
 	serverSshAliases: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("server_ssh_aliases", undefined, options),
+	keyList: (options?: InvokeOptions) => __TAURI_INVOKE<Key[]>("key_list", undefined, options),
+	/** Estado actual en disco (no se guarda). */
+	keyCheck: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<KeyCheck>("key_check", { id }, options),
+	/**
+	 * Registra una llave por referencia (se guarda la ruta) o importándola (copia
+	 * 0600 propia; el original no se toca). Con permisos amplios en una referencia,
+	 * pide confirmación y solo con `fix_perms` hace `chmod 0600` (spec 7.6).
+	 */
+	keyRegister: (path: string, name: string, _import: boolean, fixPerms: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Key>("key_register", { path, name, import: _import, fixPerms }, options),
+	/**
+	 * Quita la llave del inventario. Una referencia nunca toca el archivo; de una
+	 * importada se borra solo la copia propia (la UI ya pidió confirmación).
+	 */
+	keyDelete: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("key_delete", { id }, options),
 };
 
 /** Events */
@@ -140,6 +154,29 @@ export type ImportResult_Serialize = {
 	/**  Archivo de credenciales en texto plano del original, para ofrecer migrarlo. */
 	credentialsFile: string | null,
 };
+
+export type Key = {
+	id: number,
+	name: string,
+	path: string,
+	/**  Copia propia en el directorio de la app (borrable); si no, referencia. */
+	imported: boolean,
+};
+
+export type KeyCheck = {
+	mode: number,
+	/**  0600 o 0400, lo que exige OpenSSH. */
+	permsOk: boolean,
+	status: KeyStatus,
+	/**  iCloud Drive, Dropbox u otra carpeta sincronizada (spec 7.6). */
+	syncedFolder: boolean,
+};
+
+export type KeyStatus = "ok" | 
+/**  Protegida con passphrase (se usará vía ssh-agent; no la guarda la app). */
+"passphrase" | "notAKey" | "missing" | 
+/**  Permisos amplios: `ssh-keygen` la rechazaría; se comprueba tras corregirlos. */
+"unchecked";
 
 export type Server = Server_Serialize | Server_Deserialize;
 

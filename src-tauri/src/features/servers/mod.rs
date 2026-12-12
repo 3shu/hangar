@@ -1,15 +1,20 @@
 pub mod aliases;
-#[allow(dead_code)] // temporal: los comandos de llaves llegan en la tarea 3
 pub mod keys;
 pub mod ssh_config;
 pub mod store;
+
+use std::path::{Path, PathBuf};
 
 use tauri::State;
 
 use crate::core::db::Db;
 use crate::core::error::{AppError, AppResult};
+use keys::{Key, KeyCheck, KeyStatus};
 use ssh_config::{EffectiveConfig, SshConfigError};
 use store::{Server, ServerInput, StoreError, Target};
+
+/// Directorio de las copias importadas de llaves (0700).
+pub struct KeysRoot(pub PathBuf);
 
 impl From<StoreError> for AppError {
     fn from(e: StoreError) -> Self {
@@ -54,9 +59,109 @@ pub fn server_delete(db: State<'_, Db>, id: u32) -> AppResult<()> {
 /// Configuración efectiva según `ssh -G` (no se guarda).
 #[tauri::command]
 pub fn server_effective_config(db: State<'_, Db>, id: u32) -> AppResult<EffectiveConfig> {
-    let target = store::get(&db.conn(), id)?.data.target; // suelta el lock antes de ssh
+    let (target, key) = {
+        let c = db.conn(); // se suelta antes de ejecutar ssh
+        let s = store::get(&c, id)?.data;
+        let key = s.key_id.map(|k| keys::get(&c, k)).transpose()?;
+        (s.target, key.map(|k| k.path))
+    };
     let ssh = crate::core::binaries::resolve("ssh", &[]).ok_or(SshConfigError::NoBinary)?;
-    Ok(ssh_config::effective(&ssh, &target)?)
+    Ok(ssh_config::effective(&ssh, &target, key.as_deref())?)
+}
+
+fn keygen() -> AppResult<PathBuf> {
+    crate::core::binaries::resolve("ssh-keygen", &[])
+        .ok_or_else(|| AppError::Internal("no se encontró ssh-keygen".into()))
+}
+
+fn io_err(e: std::io::Error) -> AppError {
+    AppError::Internal(e.to_string())
+}
+
+#[tauri::command]
+pub fn key_list(db: State<'_, Db>) -> AppResult<Vec<Key>> {
+    Ok(keys::list(&db.conn())?)
+}
+
+/// Estado actual en disco (no se guarda).
+#[tauri::command]
+pub fn key_check(db: State<'_, Db>, id: u32) -> AppResult<KeyCheck> {
+    let path = keys::get(&db.conn(), id)?.path;
+    Ok(keys::check(&keygen()?, Path::new(&path)))
+}
+
+/// Registra una llave por referencia (se guarda la ruta) o importándola (copia
+/// 0600 propia; el original no se toca). Con permisos amplios en una referencia,
+/// pide confirmación y solo con `fix_perms` hace `chmod 0600` (spec 7.6).
+#[tauri::command]
+pub fn key_register(
+    db: State<'_, Db>,
+    root: State<'_, KeysRoot>,
+    path: String,
+    name: String,
+    import: bool,
+    fix_perms: bool,
+) -> AppResult<Key> {
+    let src = PathBuf::from(&path);
+    let name = name.trim();
+    if !src.is_absolute() {
+        return Err(AppError::InvalidArgument(
+            "se espera una ruta absoluta".into(),
+        ));
+    }
+    if name.is_empty() || name.chars().count() > 64 || name.chars().any(char::is_control) {
+        return Err(AppError::InvalidArgument(
+            "el nombre debe tener entre 1 y 64 caracteres".into(),
+        ));
+    }
+    let kg = keygen()?;
+    let usable = |c: &KeyCheck| match c.status {
+        KeyStatus::Missing => Err(AppError::InvalidArgument("el archivo no existe".into())),
+        KeyStatus::NotAKey => Err(AppError::InvalidArgument(
+            "no es una llave privada de OpenSSH".into(),
+        )),
+        _ => Ok(()),
+    };
+    let c = keys::check(&kg, &src);
+    usable(&c)?;
+
+    if !import {
+        if !c.perms_ok {
+            if !fix_perms {
+                return Err(AppError::NeedsConfirmation(format!(
+                    "permisos {:04o}: OpenSSH exige 0600",
+                    c.mode
+                )));
+            }
+            keys::fix_perms(&src).map_err(io_err)?;
+            usable(&keys::check(&kg, &src))?;
+        }
+        let k = keys::insert(&db.conn(), name, &src, false)?;
+        tracing::info!(id = k.id, imported = false, "llave registrada");
+        return Ok(k);
+    }
+
+    let copy = keys::copy_private(&src, &root.0).map_err(io_err)?;
+    let res = usable(&keys::check(&kg, &copy))
+        .and_then(|()| Ok(keys::insert(&db.conn(), name, &copy, true)?));
+    if res.is_err() {
+        let _ = keys::delete_copy(&copy, &root.0); // solo la copia recién hecha
+    }
+    let k = res?;
+    tracing::info!(id = k.id, imported = true, "llave registrada");
+    Ok(k)
+}
+
+/// Quita la llave del inventario. Una referencia nunca toca el archivo; de una
+/// importada se borra solo la copia propia (la UI ya pidió confirmación).
+#[tauri::command]
+pub fn key_delete(db: State<'_, Db>, root: State<'_, KeysRoot>, id: u32) -> AppResult<()> {
+    let k = keys::remove(&db.conn(), id)?;
+    if k.imported {
+        keys::delete_copy(Path::new(&k.path), &root.0).map_err(io_err)?;
+    }
+    tracing::info!(id, imported = k.imported, "llave borrada");
+    Ok(())
 }
 
 /// Alias de `~/.ssh/config` que aún no son servidores, para importarlos.

@@ -63,6 +63,10 @@ fn specta_builder() -> Builder<tauri::Wry> {
             servers::server_delete,
             servers::server_effective_config,
             servers::server_ssh_aliases,
+            servers::key_list,
+            servers::key_check,
+            servers::key_register,
+            servers::key_delete,
         ])
         .events(collect_events![TerminalExited, VpnStatus])
         .typ::<AppError>()
@@ -89,6 +93,7 @@ pub fn run() {
             app.manage(guard);
             let data = app.path().app_data_dir()?;
             app.manage(crate::core::db::Db::open(&data)?);
+            app.manage(servers::KeysRoot(data.join("keys")));
             let handle = app.handle().clone();
             let vpn = Vpn::new(data.join("vpn"), data.join("vpn-run"), move |s| {
                 if let Err(e) = tauri_specta::Event::emit(&s, &handle) {

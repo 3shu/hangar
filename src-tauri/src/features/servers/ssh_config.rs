@@ -29,9 +29,13 @@ pub enum SshConfigError {
 }
 
 /// Argumentos de `ssh -G` para el destino. El destino va tras `--` y ya viene
-/// validado (sin `-` inicial): nunca se interpreta como opción.
-pub fn args(t: &Target) -> Vec<String> {
+/// validado (sin `-` inicial): nunca se interpreta como opción. Con llave (ruta
+/// absoluta), solo esa: `IdentitiesOnly` evita "too many authentication failures".
+pub fn args(t: &Target, key: Option<&str>) -> Vec<String> {
     let mut a = vec!["-G".to_owned()];
+    if let Some(k) = key {
+        a.extend(["-i", k, "-o", "IdentitiesOnly=yes"].map(str::to_owned));
+    }
     let dest = match t {
         Target::Alias { alias } => alias,
         Target::Host { host, port, user } => {
@@ -50,8 +54,12 @@ pub fn args(t: &Target) -> Vec<String> {
 
 // ponytail: sin timeout; `ssh -G` no conecta. Un `Match exec` lento en la
 // configuración del usuario bloquearía; añadir timeout si llega a pasar.
-pub fn effective(ssh: &Path, t: &Target) -> Result<EffectiveConfig, SshConfigError> {
-    run(Command::new(ssh).args(args(t)))
+pub fn effective(
+    ssh: &Path,
+    t: &Target,
+    key: Option<&str>,
+) -> Result<EffectiveConfig, SshConfigError> {
+    run(Command::new(ssh).args(args(t, key)))
 }
 
 fn run(cmd: &mut Command) -> Result<EffectiveConfig, SshConfigError> {
@@ -101,15 +109,34 @@ mod tests {
         let a = Target::Alias {
             alias: "web".into(),
         };
-        assert_eq!(args(&a), ["-G", "--", "web"]);
+        assert_eq!(args(&a, None), ["-G", "--", "web"]);
         let h = Target::Host {
             host: "10.0.0.5".into(),
             port: Some(2222),
             user: Some("deploy".into()),
         };
         assert_eq!(
-            args(&h),
+            args(&h, None),
             ["-G", "-p", "2222", "-l", "deploy", "--", "10.0.0.5"]
+        );
+    }
+
+    #[test]
+    fn args_con_llave() {
+        let a = Target::Alias {
+            alias: "web".into(),
+        };
+        assert_eq!(
+            args(&a, Some("/k/a b.pem")),
+            [
+                "-G",
+                "-i",
+                "/k/a b.pem",
+                "-o",
+                "IdentitiesOnly=yes",
+                "--",
+                "web"
+            ]
         );
     }
 
@@ -145,7 +172,7 @@ mod tests {
             "Host web\n  HostName 10.0.0.5\n  User deploy\n  Port 2200\n  ProxyJump bastion\n",
         )
         .unwrap();
-        let g = |t: Target| run(Command::new(&ssh).arg("-F").arg(&cfg).args(args(&t)));
+        let g = |t: Target| run(Command::new(&ssh).arg("-F").arg(&cfg).args(args(&t, None)));
 
         let w = g(Target::Alias {
             alias: "web".into(),
