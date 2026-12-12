@@ -318,3 +318,59 @@ body,
   margin-top: 4px;
   font-weight: 600;
 }
+
+.tunnels {
+  border-top: 1px solid #333;
+}
+.tunnels header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 8px;
+  color: #aaa;
+}
+.tunnels ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 8px;
+}
+.tunnels li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0;
+}
+.tunnels li.empty,
+.tunnels small {
+  color: #888;
+}
+.tunnels .row {
+  display: flex;
+  gap: 4px;
+}
+.tunnel-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tunnel-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #777;
+  flex: none;
+}
+.tunnel-dot.active {
+  background: #6c6;
+}
+.tunnel-dot.starting,
+.tunnel-dot.retrying {
+  background: #e0b050;
+}
+.tunnel-dot.failed {
+  background: #f66;
+}
+.tunnel-state.failed {
+  color: #f66;
+  word-break: break-word;
+}
