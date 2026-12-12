@@ -40,6 +40,40 @@ export const commands = {
 	vpnHasCredentials: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("vpn_has_credentials", { id }, options),
 	/** Borra de Keychain las credenciales del perfil; el perfil se conserva. */
 	vpnForgetCredentials: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("vpn_forget_credentials", { id }, options),
+	serverList: (options?: InvokeOptions) => __TAURI_INVOKE<Server_Serialize[]>("server_list", undefined, options),
+	serverCreate: (input: ServerInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Server_Serialize>("server_create", { input }, options),
+	serverUpdate: (id: number, input: ServerInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Server_Serialize>("server_update", { id, input }, options),
+	/** Borra el servidor del inventario. Ningún archivo del usuario se toca. */
+	serverDelete: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("server_delete", { id }, options),
+	/** Configuración efectiva según `ssh -G` (no se guarda). */
+	serverEffectiveConfig: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<EffectiveConfig_Serialize>("server_effective_config", { id }, options),
+	/** Alias de `~/.ssh/config` que aún no son servidores, para importarlos. */
+	serverSshAliases: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("server_ssh_aliases", undefined, options),
+	/**
+	 * Comprobación real y no interactiva (`ssh BatchMode`). Asíncrona: tarda hasta
+	 * `reach::LIMIT` y no debe bloquear el hilo principal.
+	 */
+	serverCheck: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<ReachResult_Serialize>("server_check", { id }, options),
+	/**
+	 * Abre `ssh` al servidor en una pestaña de terminal: interactiva, así que aquí se
+	 * acepta una host key nueva (R4). ControlMaster sin persistencia: esta sesión es
+	 * el maestro y al cerrarla se cierra la conexión compartida.
+	 */
+	terminalOpenSsh: (id: number, cols: number, rows: number, output: Channel<ArrayBuffer>, options?: InvokeOptions) => __TAURI_INVOKE<number>("terminal_open_ssh", { id, cols, rows, output }, options),
+	keyList: (options?: InvokeOptions) => __TAURI_INVOKE<Key[]>("key_list", undefined, options),
+	/** Estado actual en disco (no se guarda). */
+	keyCheck: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<KeyCheck>("key_check", { id }, options),
+	/**
+	 * Registra una llave por referencia (se guarda la ruta) o importándola (copia
+	 * 0600 propia; el original no se toca). Con permisos amplios en una referencia,
+	 * pide confirmación y solo con `fix_perms` hace `chmod 0600` (spec 7.6).
+	 */
+	keyRegister: (path: string, name: string, _import: boolean, fixPerms: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Key>("key_register", { path, name, import: _import, fixPerms }, options),
+	/**
+	 * Quita la llave del inventario. Una referencia nunca toca el archivo; de una
+	 * importada se borra solo la copia propia (la UI ya pidió confirmación).
+	 */
+	keyDelete: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("key_delete", { id }, options),
 };
 
 /** Events */
@@ -98,6 +132,26 @@ export type AppInfo = {
 	version: string,
 };
 
+export type EffectiveConfig = EffectiveConfig_Serialize | EffectiveConfig_Deserialize;
+
+export type EffectiveConfig_Deserialize = {
+	hostname: string,
+	user: string,
+	port: number,
+	identityFiles: string[],
+	proxyJump?: string | null,
+};
+
+export type EffectiveConfig_Serialize = {
+	hostname: string,
+	user: string,
+	port: number,
+	identityFiles: string[],
+	proxyJump: string | null,
+};
+
+export type Environment = "development" | "staging" | "production";
+
 export type ImportResult = ImportResult_Serialize | ImportResult_Deserialize;
 
 export type ImportResult_Deserialize = {
@@ -111,6 +165,105 @@ export type ImportResult_Serialize = {
 	/**  Archivo de credenciales en texto plano del original, para ofrecer migrarlo. */
 	credentialsFile: string | null,
 };
+
+export type Key = {
+	id: number,
+	name: string,
+	path: string,
+	/**  Copia propia en el directorio de la app (borrable); si no, referencia. */
+	imported: boolean,
+};
+
+export type KeyCheck = {
+	mode: number,
+	/**  0600 o 0400, lo que exige OpenSSH. */
+	permsOk: boolean,
+	status: KeyStatus,
+	/**  iCloud Drive, Dropbox u otra carpeta sincronizada (spec 7.6). */
+	syncedFolder: boolean,
+};
+
+export type KeyStatus = "ok" | 
+/**  Protegida con passphrase (se usará vía ssh-agent; no la guarda la app). */
+"passphrase" | "notAKey" | "missing" | 
+/**  Permisos amplios: `ssh-keygen` la rechazaría; se comprueba tras corregirlos. */
+"unchecked";
+
+export type Reach = "ok" | 
+/**  Host nuevo: la primera conexión se hace en una terminal (R4). */
+"hostKeyUnknown" | 
+/**  La host key no coincide con `known_hosts`: posible suplantación. */
+"hostKeyChanged" | "authFailed" | "timeout" | "refused" | "unresolved" | "other";
+
+export type ReachResult = ReachResult_Serialize | ReachResult_Deserialize;
+
+export type ReachResult_Deserialize = {
+	reach: Reach,
+	/**  Primera línea útil del stderr de ssh. */
+	detail?: string | null,
+	elapsedMs: number,
+};
+
+export type ReachResult_Serialize = {
+	reach: Reach,
+	/**  Primera línea útil del stderr de ssh. */
+	detail: string | null,
+	elapsedMs: number,
+};
+
+export type Server = Server_Serialize | Server_Deserialize;
+
+export type ServerInput = ServerInput_Serialize | ServerInput_Deserialize;
+
+export type ServerInput_Deserialize = {
+	name: string,
+	target: Target_Deserialize,
+	environment: Environment,
+	favorite: boolean,
+	notes: string,
+	/**  Llave del inventario: `-i <ruta> -o IdentitiesOnly=yes`. */
+	keyId?: number | null,
+	/**  Perfil VPN requerido (id de carpeta). Su existencia la comprueba el comando. */
+	vpnProfile?: string | null,
+};
+
+export type ServerInput_Serialize = {
+	name: string,
+	target: Target_Serialize,
+	environment: Environment,
+	favorite: boolean,
+	notes: string,
+	/**  Llave del inventario: `-i <ruta> -o IdentitiesOnly=yes`. */
+	keyId: number | null,
+	/**  Perfil VPN requerido (id de carpeta). Su existencia la comprueba el comando. */
+	vpnProfile: string | null,
+};
+
+export type Server_Deserialize = {
+	id: number,
+} & ServerInput_Deserialize;
+
+export type Server_Serialize = {
+	id: number,
+} & ServerInput_Serialize;
+
+/**
+ *  Cómo se llega al servidor: un alias de `~/.ssh/config` (la configuración vive
+ *  allí y se lee con `ssh -G`) o host/puerto/usuario explícitos.
+ */
+export type Target = Target_Serialize | Target_Deserialize;
+
+/**
+ *  Cómo se llega al servidor: un alias de `~/.ssh/config` (la configuración vive
+ *  allí y se lee con `ssh -G`) o host/puerto/usuario explícitos.
+ */
+export type Target_Deserialize = { kind: "alias"; alias: string } | { kind: "host"; host: string; port?: number | null; user?: string | null };
+
+/**
+ *  Cómo se llega al servidor: un alias de `~/.ssh/config` (la configuración vive
+ *  allí y se lee con `ssh -G`) o host/puerto/usuario explícitos.
+ */
+export type Target_Serialize = { kind: "alias"; alias: string } | { kind: "host"; host: string; port: number | null; user: string | null };
 
 /**  El proceso de la sesión cerró el PTY. La salida se conserva hasta `terminal_close`. */
 export type TerminalExited = {

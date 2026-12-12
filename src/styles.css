@@ -55,6 +55,16 @@ body,
   min-height: 0;
   padding: 4px 0 0 6px;
 }
+/* Franja de ambiente: sombra interior en el padding, sin cambiar el tamaño de la terminal. */
+.term-area.development {
+  box-shadow: inset 0 3px #2e4f6b;
+}
+.term-area.staging {
+  box-shadow: inset 0 3px #7a6420;
+}
+.term-area.production {
+  box-shadow: inset 0 3px #c03a3a;
+}
 .term-host {
   height: 100%;
 }
@@ -121,4 +131,190 @@ body,
 }
 .vpn-bar input[type="checkbox"] {
   width: auto;
+}
+.main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.main .workspace {
+  min-width: 0;
+}
+.servers {
+  width: 220px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  background: #232323;
+  border-right: 1px solid #333;
+  font-size: 12px;
+}
+.servers header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 8px;
+  color: #aaa;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.servers ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.servers li.empty {
+  padding: 4px 8px;
+  color: #777;
+}
+.servers li > button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+}
+.servers li > button.selected,
+.servers li > button:hover {
+  background: #2f2f2f;
+}
+.server-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.servers button,
+.servers input,
+.servers select,
+.servers textarea {
+  font: inherit;
+  color: #ddd;
+  background: #333;
+  border: 1px solid #444;
+  border-radius: 4px;
+  padding: 3px 6px;
+}
+.servers header button {
+  background: none;
+  border: none;
+  font-size: 15px;
+  cursor: pointer;
+}
+.server-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-top: 1px solid #333;
+}
+.server-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: #aaa;
+}
+.server-form label.inline,
+.server-form fieldset label {
+  flex-direction: row;
+  align-items: center;
+}
+.server-form fieldset {
+  display: flex;
+  gap: 10px;
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+.server-form .row {
+  display: flex;
+  gap: 4px;
+}
+.server-form .row label {
+  flex: 1;
+  min-width: 0;
+}
+.server-form .row label.port {
+  flex: 0 0 56px;
+}
+.server-form input:not([type]),
+.server-form select,
+.server-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.servers button.danger {
+  background: #7a2a2a;
+}
+.servers .notice {
+  margin: 4px 8px;
+}
+.effective {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  margin: 0;
+}
+.effective dt {
+  color: #888;
+}
+.effective dd {
+  margin: 0;
+  grid-column: 2;
+  word-break: break-all;
+}
+.env-badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-size: 10px;
+}
+.env-badge.development {
+  background: #2e4f6b;
+}
+.env-badge.staging {
+  background: #7a6420;
+}
+.env-badge.production {
+  background: #8a2a2a;
+  color: #fff;
+}
+.keys {
+  border-top: 1px solid #333;
+}
+.keys small,
+.key-check {
+  color: #888;
+}
+.server-form code {
+  word-break: break-all;
+  color: #aaa;
+}
+.servers .warn {
+  color: #e0b050;
+}
+.reach {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.reach.ok {
+  color: #6c6;
+}
+.reach.hostKeyChanged {
+  color: #f66;
+  font-weight: bold;
+}
+.reach small {
+  color: #888;
+  word-break: break-word;
+}
+
+.reach .primary {
+  display: block;
+  margin-top: 4px;
+  font-weight: 600;
 }

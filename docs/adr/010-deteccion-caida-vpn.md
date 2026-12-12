@@ -21,5 +21,6 @@ Se ignoran las interfaces que no son la salida a la red: `lo`, `utun*` (incluida
 ## Consecuencias
 - El criterio de 5 s se cumple para los casos 1 y 2, que son los habituales en un portátil. El caso 3 tarda lo que marque el servidor.
 - Tras una suspensión, el cambio de red provoca una reconexión inmediata (adelanta parte de R8).
+- Reactivación con la misma red (R8): el mismo hilo compara `SystemTime` con `Instant`, que en macOS no avanza dormido. Un hueco ≥ 10 s se trata como reactivación y envía `signal SIGUSR1`. Las sesiones SSH muertas las cierra `ServerAlive` (15 s × 3).
 - El sondeo corre siempre que haya una sesión de VPN; sin VPN no hace nada.
 - Observado con el perfil real: OpenVPN 2.6.17 conectado ignoró un SIGTERM externo (`sudo pkill openvpn`) sin registrarlo, pero sí atiende `signal SIGTERM` por la interfaz de gestión, que es lo que usan Desconectar y la salida de la app. Hangar refleja el proceso real: mientras OpenVPN siga vivo, la VPN se muestra activa. Con `kill -9`, el cambio a desconectado es inmediato.

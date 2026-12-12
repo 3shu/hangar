@@ -9,6 +9,7 @@ use tauri_specta::{Builder, collect_commands, collect_events};
 pub use crate::core::error::{AppError, AppResult};
 use crate::core::locale::UiLanguage;
 use crate::core::process::ProcessManager;
+use crate::features::servers;
 use crate::features::terminal::{self, TerminalExited, session::Terminals};
 use crate::features::vpn::{self, service::Vpn, service::VpnStatus};
 
@@ -56,6 +57,18 @@ fn specta_builder() -> Builder<tauri::Wry> {
             vpn::vpn_delete,
             vpn::vpn_has_credentials,
             vpn::vpn_forget_credentials,
+            servers::server_list,
+            servers::server_create,
+            servers::server_update,
+            servers::server_delete,
+            servers::server_effective_config,
+            servers::server_ssh_aliases,
+            servers::server_check,
+            servers::terminal_open_ssh,
+            servers::key_list,
+            servers::key_check,
+            servers::key_register,
+            servers::key_delete,
         ])
         .events(collect_events![TerminalExited, VpnStatus])
         .typ::<AppError>()
@@ -81,6 +94,8 @@ pub fn run() {
             let guard = crate::core::logging::init(&app.path().app_log_dir()?)?;
             app.manage(guard);
             let data = app.path().app_data_dir()?;
+            app.manage(crate::core::db::Db::open(&data)?);
+            app.manage(servers::KeysRoot(data.join("keys")));
             let handle = app.handle().clone();
             let vpn = Vpn::new(data.join("vpn"), data.join("vpn-run"), move |s| {
                 if let Err(e) = tauri_specta::Event::emit(&s, &handle) {

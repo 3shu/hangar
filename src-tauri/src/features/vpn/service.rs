@@ -10,7 +10,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::Serialize;
 
@@ -317,7 +317,8 @@ impl Vpn {
     }
 
     /// Vigila la red local cada segundo (ADR-010): sin red, la VPN pasa a
-    /// reconectando; si la red vuelve o cambia, OpenVPN reconecta en el acto.
+    /// reconectando; si la red vuelve o cambia, o el equipo despierta (R8),
+    /// OpenVPN reconecta en el acto.
     pub fn watch_network(&self) {
         let (inner, notify) = (self.inner.clone(), self.notify.clone());
         let spawned = std::thread::Builder::new()
@@ -325,10 +326,15 @@ impl Vpn {
             .spawn(move || {
                 let mut prev = network::fingerprint();
                 loop {
+                    let (mono, wall) = (Instant::now(), SystemTime::now());
                     std::thread::sleep(Duration::from_secs(1));
                     let cur = network::fingerprint();
+                    let woke = slept(wall.elapsed().unwrap_or_default(), mono.elapsed());
+                    if woke {
+                        tracing::info!("el equipo despertó");
+                    }
                     if lock(&inner).conn.is_some() {
-                        match net_action(&prev, &cur) {
+                        match net_action(&prev, &cur, woke) {
                             NetAction::Down => {
                                 set(
                                     &inner,
@@ -338,7 +344,7 @@ impl Vpn {
                                 );
                             }
                             NetAction::Restart => {
-                                tracing::info!("la red cambió: reconectando la VPN");
+                                tracing::info!("red nueva o reactivación: reconectando la VPN");
                                 send(&inner, "signal SIGUSR1\n");
                             }
                             NetAction::None => {}
@@ -372,16 +378,26 @@ enum NetAction {
     None,
     /// Ya no queda ninguna interfaz con red.
     Down,
-    /// La red volvió o cambió: el túnel actual probablemente esté muerto.
+    /// La red volvió o cambió, o el equipo despertó: el túnel probablemente esté muerto.
     Restart,
 }
 
-fn net_action(prev: &Fingerprint, cur: &Fingerprint) -> NetAction {
+fn net_action(prev: &Fingerprint, cur: &Fingerprint, woke: bool) -> NetAction {
     match (prev.is_empty(), cur.is_empty()) {
         (false, true) => NetAction::Down,
-        (_, false) if prev != cur => NetAction::Restart,
+        (_, false) if woke || prev != cur => NetAction::Restart,
         _ => NetAction::None,
     }
+}
+
+/// Hueco mínimo entre reloj de pared y monotónico para dar por hecha una suspensión.
+const SLEEP_GAP: Duration = Duration::from_secs(10);
+
+/// En macOS `Instant` (CLOCK_UPTIME_RAW) se detiene durante la suspensión y
+/// `SystemTime` no: el hueco entre ambos es el tiempo dormido. Un ajuste grande del
+/// reloj también lo dispara; el coste es una reconexión de más.
+fn slept(wall: Duration, mono: Duration) -> bool {
+    wall.saturating_sub(mono) >= SLEEP_GAP
 }
 
 fn lock(m: &Mutex<Inner>) -> MutexGuard<'_, Inner> {
@@ -651,15 +667,32 @@ mod tests {
         let wifi = vec![("en0".to_owned(), "192.168.1.20".parse().unwrap())];
         let otra = vec![("en0".to_owned(), "10.0.0.5".parse().unwrap())];
         let nada = Fingerprint::new();
-        assert_eq!(net_action(&wifi, &wifi), NetAction::None);
-        assert_eq!(net_action(&wifi, &nada), NetAction::Down);
-        assert_eq!(net_action(&nada, &nada), NetAction::None);
+        assert_eq!(net_action(&wifi, &wifi, false), NetAction::None);
+        assert_eq!(net_action(&wifi, &nada, false), NetAction::Down);
+        assert_eq!(net_action(&nada, &nada, false), NetAction::None);
         assert_eq!(
-            net_action(&nada, &wifi),
+            net_action(&nada, &wifi, false),
             NetAction::Restart,
             "vuelve la red"
         );
-        assert_eq!(net_action(&wifi, &otra), NetAction::Restart, "otra red");
+        assert_eq!(
+            net_action(&wifi, &otra, false),
+            NetAction::Restart,
+            "otra red"
+        );
+        // R8: tras suspender, la misma red no basta; sin red sigue siendo Down.
+        assert_eq!(net_action(&wifi, &wifi, true), NetAction::Restart);
+        assert_eq!(net_action(&wifi, &nada, true), NetAction::Down);
+        assert_eq!(net_action(&nada, &nada, true), NetAction::None);
+    }
+
+    #[test]
+    fn deteccion_de_suspension() {
+        let s = Duration::from_secs;
+        assert!(!slept(s(1), s(1)));
+        assert!(!slept(s(4), s(1)), "tick lento o ajuste NTP pequeño");
+        assert!(slept(s(300), s(1)));
+        assert!(!slept(s(1), s(5)), "reloj de pared hacia atrás");
     }
 
     #[test]

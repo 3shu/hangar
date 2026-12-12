@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import "@xterm/xterm/css/xterm.css";
-import { commands, events } from "../../bindings";
+import { commands, events, type Environment } from "../../bindings";
+import { EnvBadge } from "../servers/ServerPanel";
 import { t } from "../../i18n";
+import { OPEN_SSH, type OpenSshDetail } from "./openSsh";
 import { TermSession } from "./session";
 
 interface Tab {
   session: TermSession;
   n: number;
   exited: boolean;
+  /** Nombre del servidor en las pestañas ssh; tras recargar el webview vuelve a número. */
+  label?: string;
+  /** Ambiente del servidor (spec 6.5); las pestañas locales no tienen. */
+  env?: Environment;
 }
 
 // Ids de las sesiones vivas: sobreviven a una recarga del webview, no al cierre de la app.
@@ -33,21 +39,35 @@ export function TerminalWorkspace() {
   const [error, setError] = useState<string | null>(null);
   const counter = useRef(0);
 
-  const add = useCallback((session: TermSession) => {
-    const tab = { session, n: ++counter.current, exited: false };
+  const add = useCallback((session: TermSession, label?: string, env?: Environment) => {
+    const tab = { session, n: ++counter.current, exited: false, label, env };
     setTabs((ts) => [...ts, tab]);
     setActive(session.id);
   }, []);
 
-  const openNew = useCallback(async () => {
-    if (!hostRef.current) return;
-    try {
-      add(await TermSession.open(hostRef.current));
-      setError(null);
-    } catch (e) {
-      setError(String(e instanceof Object && "message" in e ? e.message : e));
-    }
-  }, [add]);
+  const openWith = useCallback(
+    async (opener: (host: HTMLElement) => Promise<TermSession>, label?: string, env?: Environment) => {
+      if (!hostRef.current) return;
+      try {
+        add(await opener(hostRef.current), label, env);
+        setError(null);
+      } catch (e) {
+        setError(String(e instanceof Object && "message" in e ? e.message : e));
+      }
+    },
+    [add],
+  );
+
+  const openNew = useCallback(() => openWith(TermSession.open), [openWith]);
+
+  useEffect(() => {
+    const onSsh = (e: Event) => {
+      const { id, name, env } = (e as CustomEvent<OpenSshDetail>).detail;
+      openWith((host) => TermSession.openSsh(host, id), name, env);
+    };
+    window.addEventListener(OPEN_SSH, onSsh);
+    return () => window.removeEventListener(OPEN_SSH, onSsh);
+  }, [openWith]);
 
   const close = useCallback((tab: Tab) => {
     // ponytail: sin confirmación si hay un proceso en primer plano (spec 6.3); necesita
@@ -63,11 +83,13 @@ export function TerminalWorkspace() {
 
   useEffect(() => {
     const host = hostRef.current;
-    if (!host) return;
+    // Recarga en caliente: las pestañas siguen montadas y `restore` crearía vistas
+    // huérfanas (fuera de `tabs`, nunca ocultas) que tapan a las nuevas.
+    if (!host || counter.current > 0) return;
     let live = true;
     restore(host).then((sessions) => {
       if (!live || counter.current > 0) return;
-      sessions.forEach(add);
+      sessions.forEach((x) => add(x));
       if (sessions.length === 0) openNew();
     });
     return () => {
@@ -110,6 +132,8 @@ export function TerminalWorkspace() {
     }
   }, [tabs, active]);
 
+  const activeEnv = tabs.find((x) => x.session.id === active)?.env;
+
   return (
     <section className="workspace">
       <nav className="tabs" role="tablist">
@@ -122,8 +146,9 @@ export function TerminalWorkspace() {
             onClick={() => setActive(tab.session.id)}
           >
             <span className={tab.exited ? "tab-label exited" : "tab-label"}>
-              {t.terminalTab(tab.n)}
+              {tab.label ?? t.terminalTab(tab.n)}
             </span>
+            {tab.env && <EnvBadge env={tab.env} />}
             <button
               className="tab-close"
               aria-label={t.closeTerminal}
@@ -145,7 +170,7 @@ export function TerminalWorkspace() {
           {t.error(error)}
         </p>
       )}
-      <div className="term-area" ref={hostRef} />
+      <div className={`term-area ${activeEnv ?? ""}`} ref={hostRef} />
     </section>
   );
 }
