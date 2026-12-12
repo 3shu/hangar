@@ -1,4 +1,6 @@
 pub mod aliases;
+#[allow(dead_code)] // temporal: los comandos de llaves llegan en la tarea 3
+pub mod keys;
 pub mod ssh_config;
 pub mod store;
 

@@ -151,6 +151,8 @@ export type ServerInput_Deserialize = {
 	environment: Environment,
 	favorite: boolean,
 	notes: string,
+	/**  Llave del inventario: `-i <ruta> -o IdentitiesOnly=yes`. */
+	keyId?: number | null,
 };
 
 export type ServerInput_Serialize = {
@@ -159,6 +161,8 @@ export type ServerInput_Serialize = {
 	environment: Environment,
 	favorite: boolean,
 	notes: string,
+	/**  Llave del inventario: `-i <ruta> -o IdentitiesOnly=yes`. */
+	keyId: number | null,
 };
 
 export type Server_Deserialize = {

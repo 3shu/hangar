@@ -25,6 +25,14 @@ const MIGRATIONS: &[&str] = &[
         created_at  INTEGER NOT NULL DEFAULT (unixepoch()),
         CHECK ((ssh_alias IS NULL) <> (host IS NULL))
     ) STRICT;",
+    // 2: llaves privadas (spec 7.6): solo ruta y metadatos, nunca el contenido.
+    "CREATE TABLE keys (
+        id       INTEGER PRIMARY KEY,
+        name     TEXT NOT NULL UNIQUE,
+        path     TEXT NOT NULL UNIQUE,
+        imported INTEGER NOT NULL DEFAULT 0
+    ) STRICT;
+    ALTER TABLE servers ADD COLUMN key_id INTEGER REFERENCES keys(id) ON DELETE RESTRICT;",
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -54,6 +62,7 @@ impl Db {
 #[cfg(test)]
 pub fn test_conn() -> Connection {
     let mut c = Connection::open_in_memory().unwrap();
+    c.pragma_update(None, "foreign_keys", true).unwrap();
     migrate(&mut c, MIGRATIONS, 0).unwrap();
     c
 }

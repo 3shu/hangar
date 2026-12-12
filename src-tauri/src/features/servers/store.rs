@@ -52,6 +52,8 @@ pub struct ServerInput {
     pub environment: Environment,
     pub favorite: bool,
     pub notes: String,
+    /// Llave del inventario: `-i <ruta> -o IdentitiesOnly=yes`.
+    pub key_id: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -68,8 +70,12 @@ pub enum StoreError {
     Invalid(&'static str),
     #[error("ya existe un servidor con ese nombre")]
     DuplicateName,
-    #[error("el servidor no existe")]
+    #[error("no existe")]
     NotFound,
+    #[error("la llave ya está registrada")]
+    DuplicateKey,
+    #[error("la llave está asignada a un servidor")]
+    KeyInUse,
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
 }
@@ -111,6 +117,10 @@ pub fn validate(mut s: ServerInput) -> Result<ServerInput, StoreError> {
                     return Err(Invalid("usuario inválido"));
                 }
             }
+            // spec 7.6: con llave no se adivina el usuario (ec2-user, ubuntu…).
+            if user.is_none() && s.key_id.is_some() {
+                return Err(Invalid("el usuario es obligatorio con una llave"));
+            }
         }
     }
     Ok(s)
@@ -120,7 +130,7 @@ fn arg_ok(v: &str, max: usize) -> bool {
     !v.is_empty() && v.len() <= max && !v.starts_with('-')
 }
 
-const COLS: &str = "id, name, ssh_alias, host, port, user, environment, favorite, notes";
+const COLS: &str = "id, name, ssh_alias, host, port, user, environment, favorite, notes, key_id";
 
 fn from_row(r: &Row) -> rusqlite::Result<Server> {
     let alias: Option<String> = r.get(2)?;
@@ -140,6 +150,7 @@ fn from_row(r: &Row) -> rusqlite::Result<Server> {
             environment: Environment::from_sql(&r.get::<_, String>(6)?),
             favorite: r.get(7)?,
             notes: r.get(8)?,
+            key_id: r.get(9)?,
         },
     })
 }
@@ -152,12 +163,17 @@ fn target_cols(t: &Target) -> (Option<&str>, Option<&str>, Option<u16>, Option<&
     }
 }
 
-/// `UNIQUE(name)` violado → `DuplicateName`.
+/// Código extendido de la restricción violada, si lo es.
+pub(super) fn constraint(e: &rusqlite::Error) -> Option<std::ffi::c_int> {
+    e.sqlite_error().map(|f| f.extended_code.get())
+}
+
+/// `UNIQUE(name)` → `DuplicateName`; `key_id` sin llave → `Invalid`.
 fn map_unique(e: rusqlite::Error) -> StoreError {
-    match e.sqlite_error() {
-        Some(f) if f.extended_code.get() == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE => {
-            StoreError::DuplicateName
-        }
+    use rusqlite::ffi::{SQLITE_CONSTRAINT_FOREIGNKEY, SQLITE_CONSTRAINT_UNIQUE};
+    match constraint(&e) {
+        Some(SQLITE_CONSTRAINT_UNIQUE) => StoreError::DuplicateName,
+        Some(SQLITE_CONSTRAINT_FOREIGNKEY) => StoreError::Invalid("la llave no existe"),
         _ => e.into(),
     }
 }
@@ -184,8 +200,9 @@ pub fn create(c: &Connection, s: ServerInput) -> Result<Server, StoreError> {
     let s = validate(s)?;
     let (alias, host, port, user) = target_cols(&s.target);
     c.execute(
-        "INSERT INTO servers (name, ssh_alias, host, port, user, environment, favorite, notes)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        "INSERT INTO servers
+         (name, ssh_alias, host, port, user, environment, favorite, notes, key_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![
             s.name,
             alias,
@@ -194,7 +211,8 @@ pub fn create(c: &Connection, s: ServerInput) -> Result<Server, StoreError> {
             user,
             s.environment.as_sql(),
             s.favorite,
-            s.notes
+            s.notes,
+            s.key_id
         ],
     )
     .map_err(map_unique)?;
@@ -207,7 +225,7 @@ pub fn update(c: &Connection, id: u32, s: ServerInput) -> Result<Server, StoreEr
     let n = c
         .execute(
             "UPDATE servers SET name = ?2, ssh_alias = ?3, host = ?4, port = ?5, user = ?6,
-             environment = ?7, favorite = ?8, notes = ?9 WHERE id = ?1",
+             environment = ?7, favorite = ?8, notes = ?9, key_id = ?10 WHERE id = ?1",
             params![
                 id,
                 s.name,
@@ -217,7 +235,8 @@ pub fn update(c: &Connection, id: u32, s: ServerInput) -> Result<Server, StoreEr
                 user,
                 s.environment.as_sql(),
                 s.favorite,
-                s.notes
+                s.notes,
+                s.key_id
             ],
         )
         .map_err(map_unique)?;
@@ -239,6 +258,7 @@ pub fn delete(c: &Connection, id: u32) -> Result<(), StoreError> {
 mod tests {
     use super::*;
     use crate::core::db::test_conn;
+    use std::path::Path;
 
     fn alias(name: &str, alias: &str) -> ServerInput {
         ServerInput {
@@ -249,6 +269,7 @@ mod tests {
             environment: Environment::Development,
             favorite: false,
             notes: String::new(),
+            key_id: None,
         }
     }
 
@@ -272,6 +293,9 @@ mod tests {
         db.environment = Environment::Production;
         db.favorite = true;
         db.notes = "réplica".into();
+        let k =
+            crate::features::servers::keys::insert(&c, "k", Path::new("/k/a.pem"), false).unwrap();
+        db.key_id = Some(k.id);
         let b = create(&c, db.clone()).unwrap();
         assert_eq!(b.data, db);
         assert_eq!(
@@ -299,6 +323,16 @@ mod tests {
             Err(StoreError::NotFound)
         ));
         assert_eq!(list(&c).unwrap(), [b]);
+    }
+
+    #[test]
+    fn llave_inexistente() {
+        let c = test_conn();
+        let s = ServerInput {
+            key_id: Some(99),
+            ..alias("web", "a")
+        };
+        assert!(matches!(create(&c, s), Err(StoreError::Invalid(_))));
     }
 
     #[test]
@@ -337,6 +371,10 @@ mod tests {
                 notes: "n".repeat(NOTES_MAX + 1),
                 ..alias("x", "a")
             },
+            ServerInput {
+                key_id: Some(1),
+                ..host("x", "h", None, None)
+            },
         ];
         for s in bad {
             assert!(
@@ -349,6 +387,14 @@ mod tests {
             alias("x", "user@bastion"),
             host("x", "fe80::1", Some(65535), Some("ec2-user")),
             host("x", "a.b-c.example.com", None, Some("ana@corp")),
+            ServerInput {
+                key_id: Some(1),
+                ..alias("x", "a")
+            },
+            ServerInput {
+                key_id: Some(1),
+                ..host("x", "h", None, Some("ubuntu"))
+            },
         ];
         for s in good {
             assert!(validate(s.clone()).is_ok(), "{s:?}");
