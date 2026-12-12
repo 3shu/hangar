@@ -34,6 +34,10 @@ primera conexión a un host nuevo ocurre ahí: OpenSSH muestra la huella y el us
   otra; escribir `exit` en la maestra la deja abierta (OpenSSH espera a las sesiones multiplexadas) hasta
   que se cierran las demás. `%C` no incluye la llave: dos servidores con mismo host, puerto y usuario y
   distinta llave comparten maestro (misma cuenta).
+- **Pendiente tras el MVP (decidido con el usuario, 2026-12-11):** pasar a `ControlPersist` corto (5–10 s).
+  Comprobado en Docker: el `exit` de cualquier pestaña cierra solo esa, las demás siguen y el maestro
+  en segundo plano se apaga solo tras cerrarse la última. Hoy, cerrar con × la pestaña maestra corta las
+  demás (observado en la app).
 - La comprobación (`server_check`) no usa ControlMaster: sigue siendo una conexión real e
   independiente.
 - Frontend: `TermSession.openSsh(host, serverId)`. El panel pide la pestaña al workspace con un
