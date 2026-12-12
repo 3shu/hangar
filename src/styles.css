@@ -282,3 +282,23 @@ body,
   word-break: break-all;
   color: #aaa;
 }
+.servers .warn {
+  color: #e0b050;
+}
+.reach {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.reach.ok {
+  color: #6c6;
+}
+.reach.hostKeyChanged {
+  color: #f66;
+  font-weight: bold;
+}
+.reach small {
+  color: #888;
+  word-break: break-word;
+}

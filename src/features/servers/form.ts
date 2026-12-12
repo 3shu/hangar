@@ -13,6 +13,8 @@ export interface Form {
   notes: string;
   /** Id de la llave como texto ("" = ninguna), para el <select>. */
   keyId: string;
+  /** Perfil VPN requerido ("" = ninguno). */
+  vpnProfile: string;
 }
 
 export const emptyForm: Form = {
@@ -26,6 +28,7 @@ export const emptyForm: Form = {
   favorite: false,
   notes: "",
   keyId: "",
+  vpnProfile: "",
 };
 
 export function fromServer(s: Server_Serialize): Form {
@@ -37,6 +40,7 @@ export function fromServer(s: Server_Serialize): Form {
     favorite: s.favorite,
     notes: s.notes,
     keyId: s.keyId?.toString() ?? "",
+    vpnProfile: s.vpnProfile ?? "",
     ...(t.kind === "alias"
       ? { mode: "alias", alias: t.alias }
       : { mode: "host", host: t.host, port: t.port?.toString() ?? "", user: t.user ?? "" }),
@@ -53,6 +57,7 @@ export function toInput(f: Form): ServerInput_Deserialize | null {
     favorite: f.favorite,
     notes: f.notes,
     keyId: f.keyId ? +f.keyId : null,
+    vpnProfile: f.vpnProfile || null,
     target:
       f.mode === "alias"
         ? { kind: "alias", alias: f.alias }

@@ -539,7 +539,7 @@ Estado: `[x]` hecho, `[ ]` pendiente. Se actualiza en cada PR.
 - [x] SQLite, migraciones y repositorios de datos.
 - [x] CRUD de servidores, importación de alias, `ssh -G`.
 - [x] Registro de llaves `.pem` (referencia o importación, verificación de permisos, `IdentitiesOnly`).
-- [ ] Comprobación de conectividad y política de VPN.
+- [x] Comprobación de conectividad y política de VPN.
 - [ ] Terminal SSH sobre el PTY, ControlMaster, `ServerAliveInterval`.
 - [ ] Flujo de primera conexión (host key) en terminal.
 - [ ] Distinción visual por ambiente.

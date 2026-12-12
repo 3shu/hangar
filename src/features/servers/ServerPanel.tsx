@@ -1,17 +1,38 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   commands,
+  events,
   type AppError,
   type EffectiveConfig_Serialize,
   type Environment,
   type Key,
+  type ReachResult_Serialize,
   type Server_Serialize,
+  type VpnStatus_Serialize,
 } from "../../bindings";
 import { t } from "../../i18n";
 import { emptyForm, fromServer, toInput, type Form } from "./form";
 import { KeyPanel } from "./KeyPanel";
+import { vpnPolicy } from "../vpn/policy";
 
 const ENVS: Environment[] = ["development", "staging", "production"];
+
+/** Espera a que la VPN quede apagada tras pedir la desconexión (máx. 15 s). */
+function disconnectAndWait(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const off = events.vpnStatus.listen(({ payload }) => {
+      if (payload.state === "disconnected" || payload.state === "error") done(resolve);
+    });
+    const timer = setTimeout(() => done(() => reject(new Error("timeout"))), 15000);
+    const done = (f: () => void) => {
+      clearTimeout(timer);
+      off.then((u) => u());
+      f();
+    };
+    // Tras registrar el listener: así no se pierde el evento.
+    off.then(() => commands.vpnDisconnect());
+  });
+}
 
 const message = (e: unknown) => (e as Partial<AppError>)?.message ?? String(e);
 
@@ -28,6 +49,10 @@ export function EnvBadge({ env }: { env: Environment }) {
 export function ServerPanel() {
   const [servers, setServers] = useState<Server_Serialize[]>([]);
   const [keys, setKeys] = useState<Key[]>([]);
+  const [vpnProfiles, setVpnProfiles] = useState<string[]>([]);
+  const [vpn, setVpn] = useState<VpnStatus_Serialize>({ state: "disconnected", profile: null, detail: null });
+  const [reach, setReach] = useState<ReachResult_Serialize | "checking" | null>(null);
+  const [switching, setSwitching] = useState(false);
   // `id: null` = alta nueva.
   const [editing, setEditing] = useState<{ id: number | null; form: Form } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -40,6 +65,7 @@ export function ServerPanel() {
     try {
       setServers(await commands.serverList());
       setKeys(await commands.keyList());
+      setVpnProfiles(await commands.vpnProfiles());
     } catch (e) {
       setNotice(t.error(message(e)));
     }
@@ -49,11 +75,22 @@ export function ServerPanel() {
     refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    commands.vpnStatus().then(setVpn);
+    const off = events.vpnStatus.listen(({ payload }) => setVpn(payload));
+    return () => {
+      off.then((f) => f());
+    };
+  }, []);
+
   const open = (id: number | null, form: Form) => {
     setEditing({ id, form });
     setConfirmDelete(false);
     setEffective(null);
+    setReach(null);
     setNotice(null);
+    // Perfiles importados desde la barra de VPN después de abrir el panel.
+    commands.vpnProfiles().then(setVpnProfiles);
   };
 
   const set = (patch: Partial<Form>) => setEditing((e) => e && { ...e, form: { ...e.form, ...patch } });
@@ -96,6 +133,31 @@ export function ServerPanel() {
     }
   };
 
+  const check = async () => {
+    if (editing?.id == null) return;
+    setReach("checking");
+    try {
+      setReach(await commands.serverCheck(editing.id));
+    } catch (e) {
+      setReach(null);
+      setNotice(t.error(message(e)));
+    }
+  };
+
+  // Solo con el clic del usuario (spec 7.3): apaga la activa y conecta la requerida
+  // con las credenciales de Keychain.
+  const switchVpn = async (required: string, active: string | null) => {
+    setSwitching(true);
+    setNotice(null);
+    try {
+      if (active) await disconnectAndWait();
+      await commands.vpnConnect(required, null, null, null, false);
+    } catch (e) {
+      setNotice(t.serverVpnSwitchFailed(message(e)));
+    }
+    setSwitching(false);
+  };
+
   const startImport = async () => {
     setEditing(null);
     setNotice(null);
@@ -126,6 +188,31 @@ export function ServerPanel() {
     setNotice(
       failed.length ? t.error(failed.join("; ")) : t.serverImported(importing.picked.length),
     );
+  };
+
+  // Política con lo guardado, no con el formulario a medio editar.
+  const saved = servers.find((s) => s.id === editing?.id);
+  const vpnNotice = () => {
+    const p = vpnPolicy(saved?.vpnProfile ?? null, vpn, vpnProfiles);
+    switch (p.kind) {
+      case "none":
+        return null;
+      case "ok":
+        return <p className="notice">{t.serverVpnOk(saved?.vpnProfile ?? "")}</p>;
+      case "pending":
+        return <p className="notice">{t.serverVpnPending}</p>;
+      case "missing":
+        return <p className="notice warn">{t.serverVpnMissing(p.required)}</p>;
+      case "switch":
+        return (
+          <div className="notice warn">
+            {t.serverVpnNeeded(p.required, p.active)}{" "}
+            <button type="button" disabled={switching} onClick={() => switchVpn(p.required, p.active)}>
+              {t.serverVpnSwitch(p.required)}
+            </button>
+          </div>
+        );
+    }
   };
 
   const f = editing?.form;
@@ -252,6 +339,17 @@ export function ServerPanel() {
             </select>
           </label>
           <label>
+            {t.serverVpn}
+            <select value={f.vpnProfile} onChange={(e) => set({ vpnProfile: e.target.value })}>
+              <option value="">{t.serverVpnNone}</option>
+              {[...new Set([...vpnProfiles, f.vpnProfile].filter(Boolean))].map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             {t.serverEnvironment}
             <select value={f.environment} onChange={(e) => set({ environment: e.target.value as Environment })}>
               {ENVS.map((env) => (
@@ -297,6 +395,18 @@ export function ServerPanel() {
             </div>
           )}
           {confirmDelete && <p className="notice">{t.serverDeleteHint}</p>}
+          {editing.id !== null && vpnNotice()}
+          {editing.id !== null && (
+            <button type="button" onClick={check} disabled={reach === "checking"}>
+              {reach === "checking" ? t.serverChecking : t.serverCheck}
+            </button>
+          )}
+          {reach && reach !== "checking" && (
+            <p className={`reach ${reach.reach}`}>
+              {t.reach[reach.reach]} · {reach.elapsedMs} ms
+              {reach.reach !== "ok" && reach.detail && <small>{reach.detail}</small>}
+            </p>
+          )}
           {effective && (
             <dl className="effective">
               <dt>{t.serverHost}</dt>

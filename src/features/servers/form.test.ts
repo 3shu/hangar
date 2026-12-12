@@ -32,3 +32,12 @@ test("llave: id numérico o null, ida y vuelta", () => {
   assert.equal(fromServer({ id: 1, ...input, keyId: 3 }).keyId, "3");
   assert.equal(fromServer({ id: 1, ...input, keyId: null }).keyId, "");
 });
+
+test("VPN requerida: \"\" ↔ null", () => {
+  const f = { ...emptyForm, name: "web", alias: "web", vpnProfile: "corp-1" };
+  const input = toInput(f)!;
+  assert.equal(input.vpnProfile, "corp-1");
+  assert.equal(toInput({ ...f, vpnProfile: "" })?.vpnProfile, null);
+  assert.equal(fromServer({ id: 1, ...input, keyId: null, vpnProfile: "corp-1" }).vpnProfile, "corp-1");
+  assert.equal(fromServer({ id: 1, ...input, keyId: null, vpnProfile: null }).vpnProfile, "");
+});
