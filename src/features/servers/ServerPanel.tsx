@@ -15,6 +15,7 @@ import { emptyForm, fromServer, toInput, type Form } from "./form";
 import { KeyPanel } from "./KeyPanel";
 import { TransferSection } from "../transfers/TransferSection";
 import { TunnelSection } from "../tunnels/TunnelSection";
+import { DATA_CHANGED } from "../config/ConfigSection";
 import { vpnPolicy } from "../vpn/policy";
 
 const ENVS: Environment[] = ["development", "staging", "production"];
@@ -75,6 +76,8 @@ export function ServerPanel() {
 
   useEffect(() => {
     refresh();
+    window.addEventListener(DATA_CHANGED, refresh);
+    return () => window.removeEventListener(DATA_CHANGED, refresh);
   }, [refresh]);
 
   useEffect(() => {

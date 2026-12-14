@@ -2,6 +2,9 @@ import { useState } from "react";
 import { commands, type AppError, type Counts, type ImportSummary } from "../../bindings";
 import { describeMsg, errorText, t } from "../../i18n";
 
+/** Evento del DOM tras importar: los paneles con listas cargadas al montarse las recargan. */
+export const DATA_CHANGED = "hangar:data-changed";
+
 const KINDS: (keyof Counts)[] = ["servers", "keys", "tunnels", "repositories", "settings"];
 
 /** Exportar e importar la configuración (ADR-016). */
@@ -70,7 +73,12 @@ export function ConfigSection() {
             <button
               type="button"
               disabled={busy || !path.trim()}
-              onClick={() => run(async () => setSummary(await commands.configImport(path.trim())))}
+              onClick={() =>
+              run(async () => {
+                setSummary(await commands.configImport(path.trim()));
+                window.dispatchEvent(new Event(DATA_CHANGED));
+              })
+            }
             >
               {t.configImport}
             </button>

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { commands, type Activity, type Module } from "../../bindings";
 import { describeMsg, errorText, t } from "../../i18n";
+import { DATA_CHANGED } from "../config/ConfigSection";
 
-const MODULES: Module[] = ["vpn", "ssh", "tunnel", "transfer", "git", "server"];
+const MODULES: Module[] = ["vpn", "ssh", "tunnel", "transfer", "git", "server", "config"];
 
 /** Activity Center (ADR-015): historial redactado y retención configurable. */
 export function ActivityPanel() {
@@ -22,7 +23,11 @@ export function ActivityPanel() {
     load();
     // Se recarga al volver a la ventana: sin eventos en vivo (ADR-015).
     window.addEventListener("focus", load);
-    return () => window.removeEventListener("focus", load);
+    window.addEventListener(DATA_CHANGED, load);
+    return () => {
+      window.removeEventListener("focus", load);
+      window.removeEventListener(DATA_CHANGED, load);
+    };
   }, [load]);
 
   useEffect(() => {
