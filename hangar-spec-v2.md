@@ -583,7 +583,7 @@ Flujo completo:
 ### Fase 7. Activity Center, estabilización y empaquetado (3-4 semanas) 🟡 en curso
 
 - [x] Activity Center con redacción y retención (ADR-015, `docs/validacion-fase-7.md`).
-- [ ] Exportación/importación de configuración.
+- [x] Exportación/importación de configuración (ADR-016, `docs/validacion-fase-7.md`).
 - [ ] Pruebas de integración completas, pruebas de redacción de secretos, endurecimiento de capacidades Tauri.
 - [ ] Firma, notarización, actualizador.
 - [ ] Uso diario real durante al menos una semana, con registro de fallos.

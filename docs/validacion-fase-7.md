@@ -18,3 +18,21 @@ Manual con `pnpm tauri dev`:
 | Fecha | Resultado | Notas |
 |-------|-----------|-------|
 | 2026-12-14 | OK | Recorrido completo. |
+
+## Exportación e importación de configuración (ADR-016)
+
+Automatizada: `cd src-tauri && cargo test --lib config::` (ida y vuelta en base vacía,
+doble importación sin duplicados, avisos por llave/perfil/repo ausentes, elementos
+inválidos, formato y versión, 0600 y confirmación al sobrescribir).
+
+Manual con `pnpm tauri dev`:
+
+1. Exportar a un `.json`: permisos `-rw-------`; repetir pide confirmación.
+2. El JSON no contiene historial, actividad ni credenciales.
+3. Importar el mismo archivo: todo sale como «Omitido», sin duplicados.
+4. Borrar un servidor e importar: vuelve a aparecer sin reiniciar, con sus túneles apagados.
+5. Un archivo que no es una configuración de Hangar se rechaza.
+
+| Fecha | Resultado | Notas |
+|-------|-----------|-------|
+| 2026-12-14 | OK | La lista no se recargaba tras importar (19c9bdb). |
