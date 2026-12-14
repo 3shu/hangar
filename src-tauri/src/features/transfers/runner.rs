@@ -308,13 +308,14 @@ mod tests {
     #[test]
     fn cancela_sin_dejar_procesos() {
         let t = Transfers::default();
-        let script = format!("{PROGRESS}; sleep 3602 & sleep 3602");
+        // Centinela propio: las pruebas de túneles usan 3601-3603 en paralelo.
+        let script = format!("{PROGRESS}; sleep 3612 & sleep 3612");
         let (o, b, _) = run(&t, 1, &script, Some(Duration::from_millis(300)));
         assert_eq!((o, b), (Outcome::Canceled, 5000));
         assert!(!t.is_running(1));
         assert_eq!(t.pm.len(), 0);
         let alive = Command::new("pgrep")
-            .args(["-f", "sleep 3602"])
+            .args(["-f", "sleep 3612"])
             .status()
             .is_ok_and(|s| s.success());
         assert!(!alive, "quedó un proceso del grupo");
@@ -329,7 +330,7 @@ mod tests {
             let tx = tx.clone();
             t.start(
                 id,
-                sh("exec sleep 3603"),
+                sh("exec sleep 3613"),
                 |_| {},
                 move |o, _| tx.send(o).unwrap(),
             )
