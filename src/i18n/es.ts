@@ -178,6 +178,10 @@ export const es: Messages = {
   repoEditor: "VS Code",
   repoTerminal: "Terminal",
   repoRemove: "Quitar de la lista",
+  trayOpenApp: "Abrir Hangar",
+  trayQuit: "Salir",
+  trayNoServers: "Sin servidores",
+  trayNeedsCredentials: "Guarda las credenciales en Hangar para conectar desde aquí",
   msg: {
     raw: ({ text }) => text,
     internal: ({ text }) => `error inesperado (${text})`,

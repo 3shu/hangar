@@ -18,6 +18,17 @@
         "height": 720,
         "minWidth": 800,
         "minHeight": 500
+      },
+      {
+        "label": "compact",
+        "title": "Hangar",
+        "width": 320,
+        "height": 420,
+        "visible": false,
+        "decorations": false,
+        "resizable": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true
       }
     ],
     "security": {

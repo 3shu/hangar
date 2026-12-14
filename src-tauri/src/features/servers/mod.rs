@@ -115,6 +115,8 @@ pub fn server_effective_config(db: State<'_, Db>, id: u32) -> AppResult<Effectiv
 #[allow(clippy::too_many_arguments)]
 pub fn terminal_open_ssh(
     app: AppHandle,
+    window: tauri::Window,
+    windows: State<'_, crate::platform::windows::TermWindows>,
     pm: State<'_, ProcessManager>,
     terms: State<'_, Terminals>,
     db: State<'_, Db>,
@@ -140,6 +142,7 @@ pub fn terminal_open_ssh(
         control.as_deref(),
     ));
     let term = terms.open(&pm, cmd, size, output, terminal::notify_exit(app))?;
+    windows.bind(window.label(), term);
     tracing::info!(id, term, "terminal ssh abierta");
     Ok(term)
 }

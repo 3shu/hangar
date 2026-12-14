@@ -15,6 +15,7 @@ use crate::features::terminal::{self, TerminalExited, session::Terminals};
 use crate::features::transfers::{self, TransferFinished, TransferProgress, runner::Transfers};
 use crate::features::tunnels::{self, supervisor::TunnelStatus, supervisor::Tunnels};
 use crate::features::vpn::{self, service::Vpn, service::VpnStatus};
+use crate::platform::windows::{self, TermWindows};
 
 #[derive(Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -89,6 +90,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             repos::repo_sync,
             repos::repo_open_editor,
             repos::repo_open_terminal,
+            windows::window_show_main,
+            windows::app_quit,
+            windows::terminal_window_open,
         ])
         .events(collect_events![
             TerminalExited,
@@ -112,8 +116,14 @@ pub fn run() {
     export_bindings(&builder).expect("no se pudieron exportar los bindings");
 
     tauri::Builder::default()
+        // Primero: un segundo lanzamiento solo muestra la ventana de esta instancia.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            windows::show_main(app)
+        }))
         .manage(ProcessManager::default())
         .manage(Terminals::default())
+        .manage(TermWindows::default())
+        .on_window_event(windows::on_window_event)
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app)?;
@@ -140,6 +150,7 @@ pub fn run() {
             }));
             tunnels::autostart(app.handle());
             transfers::reconcile(&app.state());
+            windows::create_tray(app.handle())?;
             let pm = app.state::<ProcessManager>().inner().clone();
             app.manage(Transfers::new(pm));
             tracing::info!(version = %app.package_info().version, "Hangar iniciado");
@@ -148,6 +159,10 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {
+            // Clic en el Dock con la ventana principal oculta.
+            if let tauri::RunEvent::Reopen { .. } = event {
+                windows::show_main(app);
+            }
             if let tauri::RunEvent::Exit = event {
                 // Antes que shutdown_all: un supervisor vivo relanzaría su ssh.
                 if let Some(t) = app.try_state::<Tunnels>() {

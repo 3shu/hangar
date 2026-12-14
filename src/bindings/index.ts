@@ -103,6 +103,12 @@ export const commands = {
 	repoOpenEditor: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("repo_open_editor", { id }, options),
 	/** Shell de login en la carpeta del repo. */
 	repoOpenTerminal: (id: number, cols: number, rows: number, output: Channel<ArrayBuffer>, options?: InvokeOptions) => __TAURI_INVOKE<number>("repo_open_terminal", { id, cols, rows, output }, options),
+	/** Muestra la ventana principal (desde la ventana compacta). */
+	windowShowMain: (options?: InvokeOptions) => __TAURI_INVOKE<void>("window_show_main", undefined, options),
+	/** Sale de la app por el mismo camino que ⌘Q: cierra procesos y VPN. */
+	appQuit: (options?: InvokeOptions) => __TAURI_INVOKE<void>("app_quit", undefined, options),
+	/** Abre una ventana con una sesión ssh al servidor `id`. */
+	terminalWindowOpen: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("terminal_window_open", { id }, options),
 };
 
 /** Events */

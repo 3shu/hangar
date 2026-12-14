@@ -260,6 +260,10 @@ export const en = {
   repoEditor: "VS Code",
   repoTerminal: "Terminal",
   repoRemove: "Remove from list",
+  trayOpenApp: "Open Hangar",
+  trayQuit: "Quit",
+  trayNoServers: "No servers",
+  trayNeedsCredentials: "Save credentials in Hangar to connect from here",
   msg,
 };
 
