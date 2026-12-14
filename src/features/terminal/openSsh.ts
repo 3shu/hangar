@@ -12,3 +12,15 @@ export interface OpenSshDetail {
 export function requestSsh(detail: OpenSshDetail): void {
   window.dispatchEvent(new CustomEvent<OpenSshDetail>(OPEN_SSH, { detail }));
 }
+
+// Igual para una shell local en la carpeta de un repositorio.
+export const OPEN_REPO = "hangar:open-repo";
+
+export interface OpenRepoDetail {
+  id: number;
+  name: string;
+}
+
+export function requestRepoTerminal(detail: OpenRepoDetail): void {
+  window.dispatchEvent(new CustomEvent<OpenRepoDetail>(OPEN_REPO, { detail }));
+}

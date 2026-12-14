@@ -1,3 +1,4 @@
+import { RepoPanel } from "./features/repos/RepoPanel";
 import { ServerPanel } from "./features/servers/ServerPanel";
 import { TerminalWorkspace } from "./features/terminal/Workspace";
 import { VpnBar } from "./features/vpn/VpnBar";
@@ -8,7 +9,10 @@ export default function App() {
     <main className="app">
       <VpnBar />
       <div className="main">
-        <ServerPanel />
+        <div className="side">
+          <ServerPanel />
+          <RepoPanel />
+        </div>
         <TerminalWorkspace />
       </div>
     </main>

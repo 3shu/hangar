@@ -1,4 +1,4 @@
-import type { Environment, TransferStatus, VpnState } from "../bindings";
+import type { Environment, SyncOp, TransferStatus, VpnState } from "../bindings";
 
 // Fuente de las claves: es.ts se tipa contra este objeto (ADR-009).
 export const en = {
@@ -162,6 +162,22 @@ export const en = {
     failed: "Failed",
     canceled: "Canceled",
   } as Record<TransferStatus, string>,
+  repos: "Repositories",
+  repoNone: "No repositories",
+  repoAdd: "Add repository",
+  repoAddPlaceholder: "Folder path",
+  repoScan: "Scan folder",
+  repoScanPlaceholder: "Folder to scan",
+  repoScanRun: "Search",
+  repoScanNone: "No new repositories",
+  repoAddPicked: "Add selected",
+  repoStatusHint: "↑ ahead ↓ behind · ✎ changed + untracked ⚠ conflicts",
+  repoRefresh: "Refresh",
+  repoOp: { fetch: "Fetch", pull: "Pull", push: "Push" } as Record<SyncOp, string>,
+  repoDone: (op: string) => `${op} done`,
+  repoEditor: "VS Code",
+  repoTerminal: "Terminal",
+  repoRemove: "Remove from list",
 };
 
 export type Messages = typeof en;

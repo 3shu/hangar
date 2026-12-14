@@ -140,13 +140,31 @@ body,
 .main .workspace {
   min-width: 0;
 }
-.servers {
+.side {
   width: 220px;
   flex-shrink: 0;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
   background: #232323;
   border-right: 1px solid #333;
+}
+.servers {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
   font-size: 12px;
+}
+.servers.repos {
+  border-top: 1px solid #333;
+}
+.repo-path {
+  color: #888;
+  word-break: break-all;
+}
+.repo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 .servers header {
   display: flex;

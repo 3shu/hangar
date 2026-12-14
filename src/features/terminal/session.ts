@@ -63,6 +63,11 @@ export class TermSession {
     return TermSession.start(host, (cols, rows, ch) => commands.terminalOpenSsh(serverId, cols, rows, ch));
   }
 
+  /** Shell local en la carpeta del repositorio `repoId`. */
+  static openRepo(host: HTMLElement, repoId: number): Promise<TermSession> {
+    return TermSession.start(host, (cols, rows, ch) => commands.repoOpenTerminal(repoId, cols, rows, ch));
+  }
+
   private static async start(
     host: HTMLElement,
     opener: (cols: number, rows: number, ch: Channel<ArrayBuffer>) => Promise<number>,
