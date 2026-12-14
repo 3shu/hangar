@@ -61,6 +61,13 @@ const MIGRATIONS: &[&str] = &[
         started_at  INTEGER NOT NULL DEFAULT (unixepoch()),
         finished_at INTEGER
     ) STRICT;",
+    // 6: repositorios Git (ADR-011). Sin URL del remote: puede llevar un token.
+    "CREATE TABLE repositories (
+        id         INTEGER PRIMARY KEY,
+        name       TEXT NOT NULL,
+        path       TEXT NOT NULL UNIQUE,
+        created_at INTEGER NOT NULL DEFAULT (unixepoch())
+    ) STRICT;",
 ];
 
 #[derive(Debug, thiserror::Error)]

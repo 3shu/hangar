@@ -78,6 +78,8 @@ pub enum StoreError {
     DuplicateKey,
     #[error("la llave está asignada a un servidor")]
     KeyInUse,
+    #[error("el repositorio ya está registrado")]
+    DuplicateRepo,
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
 }

@@ -89,6 +89,20 @@ export const commands = {
 	transferStart: (input: TransferInput, confirmed: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Transfer_Serialize>("transfer_start", { input, confirmed }, options),
 	/** Asíncrono: espera a que rsync termine (≤ plazos de terminación). */
 	transferCancel: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("transfer_cancel", { id }, options),
+	repoList: (options?: InvokeOptions) => __TAURI_INVOKE<Repo[]>("repo_list", undefined, options),
+	/** Registra el repo que contiene `path` (se guarda su raíz). */
+	repoAdd: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<Repo>("repo_add", { path }, options),
+	/** Solo quita el registro; la carpeta no se toca. */
+	repoDelete: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("repo_delete", { id }, options),
+	/** Repos bajo `root` que aún no están registrados. */
+	repoScan: (root: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("repo_scan", { root }, options),
+	repoStatus: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<RepoStatus_Serialize>("repo_status", { id }, options),
+	/** fetch, pull `--ff-only` o push; devuelve el estado resultante. */
+	repoSync: (id: number, op: SyncOp, options?: InvokeOptions) => __TAURI_INVOKE<RepoStatus_Serialize>("repo_sync", { id, op }, options),
+	/** `open -b com.microsoft.VSCode`: no necesita `code` en el PATH. */
+	repoOpenEditor: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("repo_open_editor", { id }, options),
+	/** Shell de login en la carpeta del repo. */
+	repoOpenTerminal: (id: number, cols: number, rows: number, output: Channel<ArrayBuffer>, options?: InvokeOptions) => __TAURI_INVOKE<number>("repo_open_terminal", { id, cols, rows, output }, options),
 };
 
 /** Events */
@@ -238,6 +252,39 @@ export type ReachResult_Serialize = {
 	elapsedMs: number,
 };
 
+export type Repo = {
+	id: number,
+	name: string,
+	/**  Raíz del árbol de trabajo (`git rev-parse --show-toplevel`). */
+	path: string,
+};
+
+export type RepoStatus = RepoStatus_Serialize | RepoStatus_Deserialize;
+
+export type RepoStatus_Deserialize = {
+	/**  `None` con HEAD separado. */
+	branch?: string | null,
+	upstream?: string | null,
+	ahead: number,
+	behind: number,
+	/**  Entradas modificadas, en el índice o renombradas. */
+	changed: number,
+	untracked: number,
+	conflicts: number,
+};
+
+export type RepoStatus_Serialize = {
+	/**  `None` con HEAD separado. */
+	branch: string | null,
+	upstream: string | null,
+	ahead: number,
+	behind: number,
+	/**  Entradas modificadas, en el índice o renombradas. */
+	changed: number,
+	untracked: number,
+	conflicts: number,
+};
+
 export type Server = Server_Serialize | Server_Deserialize;
 
 export type ServerInput = ServerInput_Serialize | ServerInput_Deserialize;
@@ -273,6 +320,12 @@ export type Server_Deserialize = {
 export type Server_Serialize = {
 	id: number,
 } & ServerInput_Serialize;
+
+export type SyncOp = "fetch" | 
+/**  Solo avance rápido: nunca crea merges ni abre un editor. */
+"pull" | 
+/**  Sin `--force`. */
+"push";
 
 /**
  *  Cómo se llega al servidor: un alias de `~/.ssh/config` (la configuración vive

@@ -1,3 +1,4 @@
+pub mod repos;
 pub mod servers;
 pub mod terminal;
 pub mod transfers;

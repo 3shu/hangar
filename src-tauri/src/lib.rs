@@ -9,6 +9,7 @@ use tauri_specta::{Builder, collect_commands, collect_events};
 pub use crate::core::error::{AppError, AppResult};
 use crate::core::locale::UiLanguage;
 use crate::core::process::ProcessManager;
+use crate::features::repos;
 use crate::features::servers;
 use crate::features::terminal::{self, TerminalExited, session::Terminals};
 use crate::features::transfers::{self, TransferFinished, TransferProgress, runner::Transfers};
@@ -80,6 +81,14 @@ fn specta_builder() -> Builder<tauri::Wry> {
             transfers::transfer_list,
             transfers::transfer_start,
             transfers::transfer_cancel,
+            repos::repo_list,
+            repos::repo_add,
+            repos::repo_delete,
+            repos::repo_scan,
+            repos::repo_status,
+            repos::repo_sync,
+            repos::repo_open_editor,
+            repos::repo_open_terminal,
         ])
         .events(collect_events![
             TerminalExited,
