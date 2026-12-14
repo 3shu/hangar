@@ -35,4 +35,4 @@ Repetir el recorrido al menos dos veces.
 
 | Fecha | Resultado | Notas |
 |-------|-----------|-------|
-|       |           |       |
+| 2026-12-14 | OK | Flujo completo con VPN real; `pgrep` y `/tmp/hcm-<uid>` vacíos al salir. Prueba automatizada 3/3. |
