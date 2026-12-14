@@ -122,6 +122,9 @@ export const commands = {
 	activityRetention: (options?: InvokeOptions) => __TAURI_INVOKE<number>("activity_retention", undefined, options),
 	/** Guarda la retención (1 a 3650 días) y limpia en el acto. */
 	activitySetRetention: (days: number, options?: InvokeOptions) => __TAURI_INVOKE<number>("activity_set_retention", { days }, options),
+	configExport: (path: string, overwrite: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("config_export", { path, overwrite }, options),
+	/** Fusiona el archivo en una transacción; los avisos no la abortan. */
+	configImport: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<ImportSummary>("config_import", { path }, options),
 };
 
 /** Events */
@@ -170,7 +173,7 @@ export const tauriEvents = {
 };
 
 /* Types */
-export type Action = "connected" | "disconnected" | "failed" | "reconnecting" | "imported" | "deleted" | "sessionOpened" | "connectivity" | "up" | "down" | "completed" | "canceled" | "fetch" | "pull" | "push" | "created" | "keyRegistered" | "keyDeleted";
+export type Action = "connected" | "disconnected" | "failed" | "reconnecting" | "imported" | "deleted" | "sessionOpened" | "connectivity" | "up" | "down" | "completed" | "canceled" | "fetch" | "pull" | "push" | "created" | "keyRegistered" | "keyDeleted" | "exported";
 
 export type Activity = Activity_Serialize | Activity_Deserialize;
 
@@ -204,6 +207,14 @@ export type AppError = { kind: "Internal"; message: Msg } | { kind: "InvalidArgu
 export type AppInfo = {
 	name: string,
 	version: string,
+};
+
+export type Counts = {
+	servers: number,
+	keys: number,
+	tunnels: number,
+	repositories: number,
+	settings: number,
 };
 
 export type Direction = "upload" | "download";
@@ -248,6 +259,12 @@ export type ImportResult_Serialize = {
 	credentialsFile: string | null,
 };
 
+export type ImportSummary = {
+	added: Counts,
+	skipped: Counts,
+	warnings: Msg[],
+};
+
 export type Key = {
 	id: number,
 	name: string,
@@ -271,7 +288,7 @@ export type KeyStatus = "ok" |
 /**  Permisos amplios: `ssh-keygen` la rechazaría; se comprueba tras corregirlos. */
 "unchecked";
 
-export type Module = "vpn" | "ssh" | "tunnel" | "transfer" | "git" | "server";
+export type Module = "vpn" | "ssh" | "tunnel" | "transfer" | "git" | "server" | "config";
 
 /**
  *  Texto para el usuario como código y datos; el frontend lo traduce (ADR-012).
@@ -293,7 +310,11 @@ export type Msg =
 /**  Atajo que no se puede usar: sin modificador, tecla multimedia o mal escrito. */
 { code: "shortcutInvalid" } | 
 /**  Retención de la actividad fuera de 1 a 3650 días. */
-{ code: "retentionRange" };
+{ code: "retentionRange" } | 
+/**  El archivo no es una configuración de Hangar en una versión conocida. */
+{ code: "configInvalid" } | { code: "configPathExpected" } | 
+/**  Avisos de la importación (ADR-016): el elemento se omitió o entró incompleto. */
+{ code: "importItemInvalid"; name: string } | { code: "importKeyMissing"; name: string } | { code: "importServerNoKey"; server: string } | { code: "importVpnMissing"; server: string; profile: string } | { code: "importRepoMissing"; path: string };
 
 export type Progress = {
 	bytes: number,

@@ -24,6 +24,7 @@ pub enum Module {
     Transfer,
     Git,
     Server,
+    Config,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -47,6 +48,7 @@ pub enum Action {
     Created,
     KeyRegistered,
     KeyDeleted,
+    Exported,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

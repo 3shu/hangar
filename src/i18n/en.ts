@@ -83,6 +83,13 @@ const msg: MsgTexts = {
   vpnCredentialsRejected: ({ kind }) => `credentials rejected (${kind})`,
   shortcutInvalid: () => "invalid shortcut: use at least one modifier, e.g. Cmd+Shift+K",
   retentionRange: () => "retention must be 1 to 3650 days",
+  configInvalid: () => "not a Hangar configuration file, or an unsupported version",
+  configPathExpected: () => "an absolute path to a .json file is expected",
+  importItemInvalid: ({ name }) => `${name}: invalid, skipped`,
+  importKeyMissing: ({ name }) => `key ${name}: the file does not exist on this Mac, skipped`,
+  importServerNoKey: ({ server }) => `${server}: imported without its key`,
+  importVpnMissing: ({ server, profile }) => `${server}: VPN profile ${profile} does not exist; import it separately`,
+  importRepoMissing: ({ path }) => `${path}: not a repository on this Mac, skipped`,
 };
 
 // Fuente de las claves: es.ts se tipa contra este objeto (ADR-009).
@@ -281,6 +288,15 @@ export const en = {
   activityAll: "All",
   activityNone: "No activity",
   activityRetention: "Keep (days)",
+  config: "Configuration",
+  configPlaceholder: "~/hangar-config.json",
+  configExport: "Export",
+  configImport: "Import",
+  configOverwrite: "Overwrite",
+  configExported: "Configuration exported",
+  configAdded: "Added",
+  configSkipped: "Skipped",
+  configKind: { servers: "servers", keys: "keys", tunnels: "tunnels", repositories: "repositories", settings: "settings" },
   activityModule: {
     vpn: "VPN",
     ssh: "SSH",
@@ -288,6 +304,7 @@ export const en = {
     transfer: "Transfer",
     git: "Git",
     server: "Inventory",
+    config: "Configuration",
   } satisfies Record<Module, string>,
   activityAction: {
     connected: "connected",
@@ -308,6 +325,7 @@ export const en = {
     created: "created",
     keyRegistered: "key registered",
     keyDeleted: "key removed",
+    exported: "exported",
   } satisfies Record<Action, string>,
   msg,
 };

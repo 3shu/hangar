@@ -10,6 +10,7 @@ pub use crate::core::error::{AppError, AppResult};
 use crate::core::locale::UiLanguage;
 use crate::core::process::ProcessManager;
 use crate::features::activity;
+use crate::features::config;
 use crate::features::repos;
 use crate::features::servers;
 use crate::features::terminal::{self, TerminalExited, session::Terminals};
@@ -102,6 +103,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             activity::activity_clear,
             activity::activity_retention,
             activity::activity_set_retention,
+            config::config_export,
+            config::config_import,
         ])
         .events(collect_events![
             TerminalExited,

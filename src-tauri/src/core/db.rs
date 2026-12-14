@@ -86,6 +86,22 @@ const MIGRATIONS: &[&str] = &[
         detail TEXT
     ) STRICT;
     CREATE INDEX activity_logs_at ON activity_logs(at);",
+    // 9: módulo `config` en la actividad (ADR-016). SQLite no altera un CHECK: se
+    // recrea la tabla con los mismos datos.
+    "CREATE TABLE activity_logs_new (
+        id     INTEGER PRIMARY KEY,
+        at     INTEGER NOT NULL DEFAULT (unixepoch()),
+        module TEXT NOT NULL
+               CHECK (module IN ('vpn', 'ssh', 'tunnel', 'transfer', 'git', 'server', 'config')),
+        action TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('ok', 'error', 'info')),
+        entity TEXT,
+        detail TEXT
+    ) STRICT;
+    INSERT INTO activity_logs_new SELECT * FROM activity_logs;
+    DROP TABLE activity_logs;
+    ALTER TABLE activity_logs_new RENAME TO activity_logs;
+    CREATE INDEX activity_logs_at ON activity_logs(at);",
 ];
 
 #[derive(Debug, thiserror::Error)]

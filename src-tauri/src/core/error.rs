@@ -144,6 +144,27 @@ pub enum Msg {
     ShortcutInvalid,
     /// Retención de la actividad fuera de 1 a 3650 días.
     RetentionRange,
+
+    /// El archivo no es una configuración de Hangar en una versión conocida.
+    ConfigInvalid,
+    ConfigPathExpected,
+    /// Avisos de la importación (ADR-016): el elemento se omitió o entró incompleto.
+    ImportItemInvalid {
+        name: String,
+    },
+    ImportKeyMissing {
+        name: String,
+    },
+    ImportServerNoKey {
+        server: String,
+    },
+    ImportVpnMissing {
+        server: String,
+        profile: String,
+    },
+    ImportRepoMissing {
+        path: String,
+    },
 }
 
 impl Msg {

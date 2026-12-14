@@ -46,7 +46,7 @@ fn local_dir(p: &str) -> AppResult<PathBuf> {
 }
 
 /// `~` y `~/…` → carpeta personal. `~otro` no se expande.
-fn expand_home(p: &str, home: Option<&Path>) -> PathBuf {
+pub(crate) fn expand_home(p: &str, home: Option<&Path>) -> PathBuf {
     match (p.strip_prefix('~'), home) {
         (Some(rest), Some(h)) if rest.is_empty() || rest.starts_with('/') => {
             h.join(rest.trim_start_matches('/'))

@@ -1,6 +1,6 @@
 # ADR-016: Exportación e importación de configuración
 
-**Estado:** Propuesto (Fase 7, 2026-12-14).
+**Estado:** Aceptado (Fase 7, 2026-12-14).
 
 ## Contexto
 Hangar no sincroniza nada, así que la spec (sección 9) pide exportar e importar la configuración para tener un respaldo y poder migrar a otro equipo. El archivo no lleva secretos, llaves `.pem` ni perfiles `.ovpn`, solo metadatos y rutas. Las llaves y los perfiles se respaldan aparte. Un criterio del MVP (sección 14) exige que la exportación y la importación funcionen.
@@ -32,13 +32,13 @@ Los identificadores numéricos son locales a cada base, así que no sirven para 
    - **Llaves:** entran siempre como referencia a su ruta, nunca como copia, porque la copia del otro equipo no viaja. Si el archivo no existe en este equipo, la llave se omite con un aviso. La importación no cambia permisos: eso se hace al conectar, como hasta ahora.
    - **Servidores:** pasan por la validación de `store::create`. Si su llave no se importó, el servidor entra sin llave y queda un aviso. Si su perfil VPN no existe, se conserva el id y queda un aviso; la interfaz ya muestra los perfiles inexistentes (spec 7.3).
    - **Túneles:** entran **desactivados** (`enabled = 0`), para que un archivo importado no levante procesos al arrancar.
-   - **Repositorios:** se omiten con un aviso si la carpeta no existe o no es un repositorio.
+   - **Repositorios:** se omiten con un aviso si la carpeta no existe o no es un repositorio (no tiene `.git`, que es una carpeta en un clon y un archivo en un worktree).
    - **`settings`:** solo se escriben las claves que faltan, con los mismos rangos que sus comandos. Un atajo importado se registra en el siguiente arranque.
    - Todo ocurre en **una transacción**: un error de SQLite no deja una importación a medias. Los avisos no son errores.
    - El comando devuelve un resumen: cuántos se añadieron y cuántos se omitieron por tipo, y la lista de avisos como `Msg` (ADR-012).
    - El archivo debe ser regular, de 5 MB como máximo, con `format` igual a `hangar-config` y `version` igual a 1. Si no, se rechaza antes de tocar nada.
 5. **Actividad:** cada exportación e importación queda en el Activity Center (módulo `config`, migración 9 para ampliar el `CHECK`).
-6. **Interfaz:** una sección «Configuración» en la barra lateral, con un campo de ruta, un botón para exportar y otro para importar, y el resumen de la importación. Usa campos de texto para las rutas, como el resto de la app; no añade un plugin de diálogos.
+6. **Interfaz:** una sección «Configuración» en la barra lateral, con un campo de ruta (acepta `~`), un botón para exportar y otro para importar, y el resumen de la importación. Usa campos de texto para las rutas, como el resto de la app; no añade un plugin de diálogos.
 
 ## Alternativas descartadas
 - **Copiar `hangar.db` tal cual:** arrastra el historial y los ids locales, y no permite fusionar.
