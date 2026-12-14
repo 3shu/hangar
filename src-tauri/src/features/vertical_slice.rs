@@ -149,8 +149,10 @@ fn vertical_slice_contenedor() {
     wait_for("authenticity of host");
     terms.write(term, b"yes\n".to_vec()).unwrap();
     wait_for("Permanently added");
-    terms.write(term, b"echo $((6*7))\n".to_vec()).unwrap();
-    wait_for("42");
+    terms
+        .write(term, b"echo resultado-$((6*7))\n".to_vec())
+        .unwrap();
+    wait_for("resultado-42"); // el prompt lleva el id hex del contenedor
     terms
         .write(term, b"read x; echo leido-$x\n".to_vec())
         .unwrap();
