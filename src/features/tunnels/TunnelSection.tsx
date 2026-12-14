@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { commands, events, type AppError, type TunnelKind, type TunnelState, type TunnelView_Serialize } from "../../bindings";
-import { t } from "../../i18n";
+import { commands, events, type TunnelKind, type TunnelState, type TunnelView_Serialize } from "../../bindings";
+import { describeMsg, errorText, t } from "../../i18n";
 import { describeTunnel, emptyTunnel, fromTunnel, toInput, withLatest, type TunnelForm } from "./form";
 
 const KINDS: TunnelKind[] = ["local", "remote", "dynamic"];
 
-const message = (e: unknown) => (e as Partial<AppError>)?.message ?? String(e);
 
 function stateText(s: TunnelState): string {
   switch (s.kind) {
     case "retrying":
-      return `${t.tunnelState.retrying(s.attempt)}${s.error ? `: ${s.error}` : ""}`;
+      const why = describeMsg(s.error);
+      return `${t.tunnelState.retrying(s.attempt)}${why ? `: ${why}` : ""}`;
     case "failed":
-      return `${t.tunnelState.failed}: ${s.error}`;
+      return `${t.tunnelState.failed}: ${describeMsg(s.error)}`;
     default:
       return t.tunnelState[s.kind];
   }
@@ -32,7 +32,7 @@ export function TunnelSection({ serverId }: { serverId: number }) {
       const list = (await commands.tunnelList()).filter((x) => x.serverId === serverId);
       setTunnels(withLatest(list, latest.current));
     } catch (e) {
-      setNotice(t.error(message(e)));
+      setNotice(t.error(errorText(e)));
     }
   }, [serverId]);
 
@@ -58,7 +58,7 @@ export function TunnelSection({ serverId }: { serverId: number }) {
       await action();
       await refresh();
     } catch (e) {
-      setNotice(t.error(message(e)));
+      setNotice(t.error(errorText(e)));
     }
   };
 

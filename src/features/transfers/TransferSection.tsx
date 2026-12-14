@@ -8,10 +8,9 @@ import {
   type TransferInput,
   type Transfer_Serialize,
 } from "../../bindings";
-import { t } from "../../i18n";
+import { describeMsg, errorText, t } from "../../i18n";
 import { describeTransfer, formatBytes } from "./format";
 
-const message = (e: unknown) => (e as Partial<AppError>)?.message ?? String(e);
 
 /** Transferencias rsync del servidor seleccionado (spec 7.5): lanzar, progreso,
  *  cancelar e historial. */
@@ -27,7 +26,7 @@ export function TransferSection({ serverId }: { serverId: number }) {
     try {
       setList((await commands.transferList()).filter((x) => x.serverId === serverId));
     } catch (e) {
-      setNotice(t.error(message(e)));
+      setNotice(t.error(errorText(e)));
     }
   }, [serverId]);
 
@@ -72,8 +71,8 @@ export function TransferSection({ serverId }: { serverId: number }) {
       await refresh();
     } catch (e) {
       const err = e as Partial<AppError>;
-      if (err.kind === "NeedsConfirmation") setConfirm(err.message ?? "");
-      else setNotice(t.error(message(e)));
+      if (err.kind === "NeedsConfirmation") setConfirm(errorText(e));
+      else setNotice(t.error(errorText(e)));
     }
   };
 
@@ -81,7 +80,7 @@ export function TransferSection({ serverId }: { serverId: number }) {
     try {
       await commands.transferCancel(id);
     } catch (e) {
-      setNotice(t.error(message(e)));
+      setNotice(t.error(errorText(e)));
     }
   };
 
@@ -185,7 +184,7 @@ export function TransferSection({ serverId }: { serverId: number }) {
                   {formatBytes(x.bytes)} · {new Date(x.startedAt * 1000).toLocaleString()}
                 </small>
               )}
-              {x.error && <small className="tunnel-state failed">{x.error}</small>}
+              {x.error && <small className="tunnel-state failed">{describeMsg(x.error)}</small>}
             </li>
           );
         })}

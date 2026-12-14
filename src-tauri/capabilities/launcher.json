@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "launcher",
+  "description": "Launcher (ADR-014): solo lo básico; abrir ventanas y ejecutar acciones va por comandos Rust.",
+  "windows": [
+    "launcher"
+  ],
+  "permissions": [
+    "core:default"
+  ]
+}

@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { commands, type AppError, type Key, type KeyCheck } from "../../bindings";
-import { t } from "../../i18n";
+import { errorText, t } from "../../i18n";
 
-const message = (e: unknown) => (e as Partial<AppError>)?.message ?? String(e);
 
 /** Inventario de llaves (spec 7.6). Nunca muestra ni lee el contenido. */
 export function KeyPanel({ keys, onChange }: { keys: Key[]; onChange: () => Promise<void> }) {
@@ -23,8 +22,8 @@ export function KeyPanel({ keys, onChange }: { keys: Key[]; onChange: () => Prom
       await onChange();
     } catch (e) {
       const err = e as Partial<AppError>;
-      if (err.kind === "NeedsConfirmation") setConfirmPerms(err.message ?? "");
-      else setNotice(t.error(message(e)));
+      if (err.kind === "NeedsConfirmation") setConfirmPerms(errorText(e));
+      else setNotice(t.error(errorText(e)));
     }
   };
 
@@ -37,7 +36,7 @@ export function KeyPanel({ keys, onChange }: { keys: Key[]; onChange: () => Prom
       const check = await commands.keyCheck(key.id);
       setSelected((s) => (s?.key.id === key.id ? { key, check } : s));
     } catch (e) {
-      setNotice(t.error(message(e)));
+      setNotice(t.error(errorText(e)));
     }
   };
 
@@ -49,7 +48,7 @@ export function KeyPanel({ keys, onChange }: { keys: Key[]; onChange: () => Prom
       setConfirmDelete(false);
       await onChange();
     } catch (e) {
-      setNotice(t.error(message(e)));
+      setNotice(t.error(errorText(e)));
     }
   };
 

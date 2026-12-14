@@ -3,6 +3,7 @@
 use rusqlite::{Connection, Row, params};
 use serde::{Deserialize, Serialize};
 
+use crate::core::error::Msg;
 use crate::features::servers::store::{StoreError, constraint};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -63,7 +64,7 @@ pub struct Transfer {
     /// Bytes transferidos: los del último progreso visto.
     #[specta(type = u32)] // `number` en TS: exacto hasta 2^53
     pub bytes: u64,
-    pub error: Option<String>,
+    pub error: Option<Msg>,
     /// Segundos Unix.
     #[specta(type = u32)] // `number` en TS: exacto hasta 2^53
     pub started_at: i64,
@@ -91,7 +92,10 @@ fn from_row(r: &Row) -> rusqlite::Result<Transfer> {
         },
         status: TransferStatus::from_sql(&r.get::<_, String>(5)?),
         bytes: r.get::<_, i64>(6)?.max(0) as u64,
-        error: r.get(7)?,
+        // JSON de un `Msg` (ADR-012); las filas anteriores guardaban el texto.
+        error: r
+            .get::<_, Option<String>>(7)?
+            .map(|s| serde_json::from_str(&s).unwrap_or(Msg::Raw { text: s })),
         started_at: r.get(8)?,
         finished_at: r.get(9)?,
     })
@@ -118,7 +122,7 @@ pub fn create(c: &Connection, t: &TransferInput) -> Result<Transfer, StoreError>
     )
     .map_err(|e| match constraint(&e) {
         Some(rusqlite::ffi::SQLITE_CONSTRAINT_FOREIGNKEY) => {
-            StoreError::Invalid("el servidor no existe")
+            StoreError::Invalid(Msg::ServerMissing)
         }
         _ => e.into(),
     })?;
@@ -135,8 +139,9 @@ pub fn finish(
     id: u32,
     status: TransferStatus,
     bytes: u64,
-    error: Option<&str>,
+    error: Option<&Msg>,
 ) -> Result<(), StoreError> {
+    let error = error.map(|m| serde_json::to_string(m).unwrap_or_default());
     c.execute(
         "UPDATE transfers SET status = ?2, bytes = ?3, error = ?4, finished_at = unixepoch()
          WHERE id = ?1",
@@ -148,9 +153,9 @@ pub fn finish(
 /// Al arrancar: lo que quedó `running` murió con la app anterior.
 pub fn fail_interrupted(c: &Connection) -> Result<usize, StoreError> {
     Ok(c.execute(
-        "UPDATE transfers SET status = 'failed', error = 'interrumpida al cerrarse la app',
+        "UPDATE transfers SET status = 'failed', error = ?1,
          finished_at = unixepoch() WHERE status = 'running'",
-        [],
+        [serde_json::to_string(&Msg::TransferInterrupted).unwrap_or_default()],
     )?)
 }
 
@@ -215,7 +220,13 @@ mod tests {
         let l = list(&c).unwrap();
         let a = l.iter().find(|x| x.id == a.id).unwrap();
         assert_eq!(a.status, TransferStatus::Failed);
-        assert!(a.error.is_some());
+        assert_eq!(a.error, Some(Msg::TransferInterrupted));
+        // Filas anteriores a ADR-012: texto plano.
+        c.execute("UPDATE transfers SET error = 'viejo' WHERE id = ?1", [a.id])
+            .unwrap();
+        let l = list(&c).unwrap();
+        let a = l.iter().find(|x| x.id == a.id).unwrap();
+        assert_eq!(a.error, Some(Msg::raw("viejo")));
 
         let bad = TransferInput {
             server_id: 999,

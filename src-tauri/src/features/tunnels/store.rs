@@ -3,6 +3,7 @@
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
+use crate::core::error::Msg;
 use crate::features::servers::store::{StoreError, constraint, host_ok};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -60,29 +61,27 @@ pub fn validate(mut t: TunnelInput) -> Result<TunnelInput, StoreError> {
     use StoreError::Invalid;
     t.name = t.name.trim().to_owned();
     if t.name.is_empty() || t.name.chars().count() > 64 || t.name.chars().any(char::is_control) {
-        return Err(Invalid("el nombre debe tener entre 1 y 64 caracteres"));
+        return Err(Invalid(Msg::NameLength));
     }
     // No corremos como root: nada de puertos privilegiados.
     if t.listen_port < 1024 {
-        return Err(Invalid(
-            "el puerto de escucha debe estar entre 1024 y 65535",
-        ));
+        return Err(Invalid(Msg::ListenPortRange));
     }
     if let Some(h) = &mut t.target_host {
         *h = h.trim().to_owned();
     }
     match (t.kind, &t.target_host, t.target_port) {
         (TunnelKind::Dynamic, None, None) => {}
-        (TunnelKind::Dynamic, _, _) => return Err(Invalid("un túnel SOCKS no lleva destino")),
+        (TunnelKind::Dynamic, _, _) => return Err(Invalid(Msg::SocksNoTarget)),
         (_, Some(h), Some(p)) => {
             if !host_ok(h) {
-                return Err(Invalid("host de destino inválido: nombre DNS, IPv4 o IPv6"));
+                return Err(Invalid(Msg::TargetHostInvalid));
             }
             if p == 0 {
-                return Err(Invalid("el puerto de destino debe estar entre 1 y 65535"));
+                return Err(Invalid(Msg::TargetPortRange));
             }
         }
-        _ => return Err(Invalid("faltan el host o el puerto de destino")),
+        _ => return Err(Invalid(Msg::TargetMissing)),
     }
     Ok(t)
 }
@@ -108,7 +107,7 @@ fn map_err(e: rusqlite::Error) -> StoreError {
     use rusqlite::ffi::{SQLITE_CONSTRAINT_FOREIGNKEY, SQLITE_CONSTRAINT_UNIQUE};
     match constraint(&e) {
         Some(SQLITE_CONSTRAINT_UNIQUE) => StoreError::DuplicateName,
-        Some(SQLITE_CONSTRAINT_FOREIGNKEY) => StoreError::Invalid("el servidor no existe"),
+        Some(SQLITE_CONSTRAINT_FOREIGNKEY) => StoreError::Invalid(Msg::ServerMissing),
         _ => e.into(),
     }
 }
@@ -297,7 +296,7 @@ mod tests {
         let (c, _) = setup();
         assert!(matches!(
             create(&c, local(999, "pg")),
-            Err(StoreError::Invalid("el servidor no existe"))
+            Err(StoreError::Invalid(Msg::ServerMissing))
         ));
     }
 

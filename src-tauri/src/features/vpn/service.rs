@@ -16,6 +16,7 @@ use serde::Serialize;
 
 use super::management::{self, Event, VpnState};
 use super::profile;
+use crate::core::error::Msg;
 use crate::platform::keychain::{self, KeychainError};
 use crate::platform::network::{self, Fingerprint};
 
@@ -41,7 +42,7 @@ const SOCKET_WAIT: Duration = Duration::from_secs(15);
 pub struct VpnStatus {
     pub state: VpnState,
     pub profile: Option<String>,
-    pub detail: Option<String>,
+    pub detail: Option<Msg>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -273,7 +274,7 @@ impl Vpn {
             g.status = VpnStatus {
                 state: VpnState::Connecting,
                 profile: Some(id.to_owned()),
-                detail: Some("esperando autorización".into()),
+                detail: Some(Msg::VpnAwaitingAuth),
             };
             (self.notify)(g.status.clone());
         }
@@ -340,7 +341,7 @@ impl Vpn {
                                     &inner,
                                     &notify,
                                     VpnState::Reconnecting,
-                                    Some("sin red".into()),
+                                    Some(Msg::VpnNoNetwork),
                                 );
                             }
                             NetAction::Restart => {
@@ -431,40 +432,46 @@ pub fn openvpn_args(bin: &Path, config: &Path, run: &Path, user: &str) -> Vec<Os
 }
 
 /// Bloquea hasta que el usuario responde al diálogo y `openvpn` pasa a segundo plano.
-fn launch(args: &[OsString]) -> Result<(), String> {
+fn launch(args: &[OsString]) -> Result<(), Msg> {
     let out = Command::new("/usr/bin/osascript")
         .arg("-e")
         .arg(OSA_SCRIPT)
         .arg("--")
         .args(args)
         .output()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| Msg::Internal {
+            text: e.to_string(),
+        })?;
     if out.status.success() {
         return Ok(());
     }
     let err = String::from_utf8_lossy(&out.stderr);
     Err(if err.contains("-128") {
-        "autorización cancelada".into()
+        Msg::VpnAuthCanceled
     } else {
         // La salida de openvpn va al log; aquí solo llega el error de osascript.
-        format!("no se pudo iniciar openvpn: {}", err.trim())
+        Msg::VpnStartFailed {
+            text: err.trim().to_owned(),
+        }
     })
 }
 
-fn wait_socket(sock: &Path) -> Result<UnixStream, String> {
+fn wait_socket(sock: &Path) -> Result<UnixStream, Msg> {
     let deadline = Instant::now() + SOCKET_WAIT;
     loop {
         match UnixStream::connect(sock) {
             Ok(s) => return Ok(s),
             Err(e) if Instant::now() >= deadline => {
-                return Err(format!("openvpn no abrió la interfaz de gestión: {e}"));
+                return Err(Msg::VpnNoManagement {
+                    text: e.to_string(),
+                });
             }
             Err(_) => std::thread::sleep(Duration::from_millis(100)),
         }
     }
 }
 
-fn set(inner: &Mutex<Inner>, notify: &Notify, state: VpnState, detail: Option<String>) {
+fn set(inner: &Mutex<Inner>, notify: &Notify, state: VpnState, detail: Option<Msg>) {
     let mut g = lock(inner);
     // Un error no se pisa con el EXITING que le sigue.
     if g.status.state == VpnState::Error && state == VpnState::Disconnected {
@@ -477,7 +484,7 @@ fn set(inner: &Mutex<Inner>, notify: &Notify, state: VpnState, detail: Option<St
     notify(g.status.clone());
 }
 
-fn finish(inner: &Mutex<Inner>, notify: &Notify, state: VpnState, detail: Option<String>) {
+fn finish(inner: &Mutex<Inner>, notify: &Notify, state: VpnState, detail: Option<Msg>) {
     set(inner, notify, state, detail);
     let mut g = lock(inner);
     g.conn = None;
@@ -488,7 +495,12 @@ fn finish(inner: &Mutex<Inner>, notify: &Notify, state: VpnState, detail: Option
 fn run_session(stream: UnixStream, inner: &Mutex<Inner>, notify: &Notify) {
     let reader = match stream.try_clone() {
         Ok(r) => BufReader::new(r),
-        Err(e) => return finish(inner, notify, VpnState::Error, Some(e.to_string())),
+        Err(e) => {
+            let m = Msg::Internal {
+                text: e.to_string(),
+            };
+            return finish(inner, notify, VpnState::Error, Some(m));
+        }
     };
     lock(inner).conn = Some(stream);
     send(inner, "state on\nstate\n");
@@ -496,7 +508,9 @@ fn run_session(stream: UnixStream, inner: &Mutex<Inner>, notify: &Notify) {
         let Ok(line) = line else { break };
         match management::parse(&line) {
             Some(Event::Hold) => send(inner, "hold release\n"),
-            Some(Event::State { state, detail }) => set(inner, notify, state, Some(detail)),
+            Some(Event::State { state, detail }) => {
+                set(inner, notify, state, Some(Msg::raw(detail)))
+            }
             Some(Event::NeedPassword {
                 kind,
                 with_username,
@@ -518,13 +532,12 @@ fn run_session(stream: UnixStream, inner: &Mutex<Inner>, notify: &Notify) {
                 match cmds {
                     Some(cmds) => send(inner, &cmds),
                     None => {
-                        let what = if challenge { "código" } else { "credenciales" };
-                        set(
-                            inner,
-                            notify,
-                            VpnState::Error,
-                            Some(format!("faltan {what} ({kind})")),
-                        );
+                        let m = if challenge {
+                            Msg::VpnMissingCode { kind }
+                        } else {
+                            Msg::VpnMissingCredentials { kind }
+                        };
+                        set(inner, notify, VpnState::Error, Some(m));
                         send(inner, "signal SIGTERM\n");
                     }
                 }
@@ -534,11 +547,11 @@ fn run_session(stream: UnixStream, inner: &Mutex<Inner>, notify: &Notify) {
                     inner,
                     notify,
                     VpnState::Error,
-                    Some(format!("credenciales rechazadas ({kind})")),
+                    Some(Msg::VpnCredentialsRejected { kind }),
                 );
                 send(inner, "signal SIGTERM\n");
             }
-            Some(Event::Fatal(msg)) => set(inner, notify, VpnState::Error, Some(msg)),
+            Some(Event::Fatal(msg)) => set(inner, notify, VpnState::Error, Some(Msg::raw(msg))),
             None => {}
         }
     }
@@ -642,7 +655,7 @@ mod tests {
         t.join().unwrap();
         let s = v.status();
         assert_eq!(s.state, VpnState::Error, "el EXITING posterior no lo pisa");
-        assert!(s.detail.unwrap().contains("faltan credenciales"));
+        assert!(matches!(s.detail, Some(Msg::VpnMissingCredentials { .. })));
     }
 
     #[test]

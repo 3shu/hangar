@@ -1,17 +1,16 @@
 //! Comprobación de conectividad real (spec §7.1, R4): `ssh -o BatchMode=yes … exit`.
 //! Prueba DNS, red, ProxyJump, `known_hosts` y autenticación sin interacción.
 
-use std::io::{self, Read};
-use std::os::unix::process::CommandExt;
+use std::io;
 use std::path::Path;
-use std::process::{Command, Stdio};
-use std::sync::mpsc;
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
 use super::ssh_config::target_args;
 use super::store::Target;
+use crate::core::process::run_limited;
 
 /// Plazo total: `ConnectTimeout` cubre cada conexión, no un `ProxyCommand` o un
 /// `Match exec` que se cuelgue.
@@ -76,58 +75,18 @@ pub fn classify(success: bool, stderr: &str) -> Reach {
 /// Lo que se conserva de stderr; el resto se drena y se descarta.
 const STDERR_KEEP: u64 = 4096;
 
-/// Ejecuta la comprobación en un grupo propio. Al terminar (o al vencer `limit`)
-/// se mata el grupo entero: ssh, su `ProxyCommand` y cualquier hijo que dejara
-/// con el stderr abierto. stderr se lee en otro hilo, con tope, para que ni un
-/// ssh verboso ni un hijo rezagado alarguen la espera.
-// ponytail: fuera del ProcessManager; dura como mucho `limit`. Un helper que haga
-// `setsid` escapa del grupo; registrarlo si llega a pasar.
+/// Ejecuta la comprobación con [`run_limited`]: sin terminal y con plazo total.
 pub fn run(cmd: &mut Command, limit: Duration) -> io::Result<ReachResult> {
     let start = Instant::now();
-    let mut child = cmd
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .process_group(0)
-        .spawn()?;
-    let pgid = child.id() as i32;
-    let (tx, rx) = mpsc::channel();
-    if let Some(mut e) = child.stderr.take() {
-        std::thread::spawn(move || {
-            let mut kept = Vec::new();
-            let _ = (&mut e).take(STDERR_KEEP).read_to_end(&mut kept);
-            let _ = io::copy(&mut e, &mut io::sink());
-            let _ = tx.send(kept);
-        });
-    }
-    let status = loop {
-        if let Some(s) = child.try_wait()? {
-            break Some(s);
-        }
-        if start.elapsed() >= limit {
-            break None;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    };
-    // SAFETY: killpg no toca memoria; pgid > 0 es el grupo que creamos. Si ya no
-    // queda nadie en él, solo devuelve ESRCH.
-    unsafe { libc::killpg(pgid, libc::SIGKILL) };
-    if status.is_none() {
-        let _ = child.wait();
-    }
-    // Tras matar el grupo el pipe se cierra enseguida; el tope cubre a un hijo
-    // que escapara del grupo.
-    let err = rx
-        .recv_timeout(Duration::from_millis(500))
-        .map(|b| String::from_utf8_lossy(&b).into_owned())
-        .unwrap_or_default();
+    let out = run_limited(cmd, limit, STDERR_KEEP)?;
+    let err = String::from_utf8_lossy(&out.stderr);
     let elapsed_ms = start.elapsed().as_millis().min(u32::MAX as u128) as u32;
     let detail = err
         .lines()
         .map(str::trim)
         .find(|l| !l.is_empty() && !l.starts_with('@') && !l.starts_with("Warning: Permanently"))
         .map(str::to_owned);
-    let reach = match status {
+    let reach = match out.status {
         Some(s) => classify(s.success(), &err),
         None => Reach::Timeout,
     };

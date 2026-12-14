@@ -2,8 +2,10 @@
 //! grupo, con terminación ordenada del grupo completo (SIGHUP → SIGTERM → SIGKILL).
 
 use std::collections::HashMap;
+use std::io::{self, Read};
 use std::os::unix::process::CommandExt;
-use std::process::{ChildStderr, Command};
+use std::process::{ChildStderr, Command, ExitStatus, Stdio};
+use std::sync::mpsc;
 
 use portable_pty::Child;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -167,6 +169,76 @@ fn wait_group_gone(pgid: i32, child: &mut BoxedChild, wait: Duration) -> bool {
     }
 }
 
+/// Salida de [`run_limited`]. `status` es `None` si venció el plazo.
+pub struct Limited {
+    pub status: Option<ExitStatus>,
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+}
+
+/// Ejecuta un comando corto en una sesión propia (`setsid`: sin terminal de control,
+/// así que ssh o git no pueden preguntar nada). Al terminar, o al vencer `limit`, se
+/// mata el grupo entero (ssh, su `ProxyCommand`, los helpers de git). stdout y
+/// stderr se leen en hilos con tope `keep` y el resto se descarta, para que ni una
+/// salida enorme ni un hijo rezagado con el pipe abierto alarguen la espera.
+// ponytail: fuera del ProcessManager; dura como mucho `limit`. Un helper que haga
+// su propio `setsid` escapa del grupo; registrarlo si llega a pasar.
+pub fn run_limited(cmd: &mut Command, limit: Duration, keep: u64) -> io::Result<Limited> {
+    let start = Instant::now();
+    // SAFETY: setsid es async-signal-safe y no toca memoria del padre.
+    unsafe {
+        cmd.pre_exec(|| {
+            if libc::setsid() == -1 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let pgid = child.id() as i32;
+    let drain = |r: Option<Box<dyn Read + Send>>| {
+        let (tx, rx) = mpsc::channel();
+        if let Some(mut r) = r {
+            std::thread::spawn(move || {
+                let mut kept = Vec::new();
+                let _ = (&mut r).take(keep).read_to_end(&mut kept);
+                let _ = io::copy(&mut r, &mut io::sink());
+                let _ = tx.send(kept);
+            });
+        }
+        rx
+    };
+    let out = drain(child.stdout.take().map(|r| Box::new(r) as _));
+    let err = drain(child.stderr.take().map(|r| Box::new(r) as _));
+    let status = loop {
+        if let Some(s) = child.try_wait()? {
+            break Some(s);
+        }
+        if start.elapsed() >= limit {
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    // SAFETY: killpg no toca memoria; pgid > 0 es la sesión que creamos. Si ya no
+    // queda nadie en ella, solo devuelve ESRCH.
+    unsafe { libc::killpg(pgid, libc::SIGKILL) };
+    if status.is_none() {
+        let _ = child.wait();
+    }
+    // Tras matar el grupo los pipes se cierran enseguida; el tope cubre a un hijo
+    // que escapara del grupo.
+    let wait = Duration::from_millis(500);
+    Ok(Limited {
+        status,
+        stdout: out.recv_timeout(wait).unwrap_or_default(),
+        stderr: err.recv_timeout(wait).unwrap_or_default(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -288,5 +360,48 @@ mod tests {
             fast().terminate(42),
             Err(ProcessError::NotFound(42))
         ));
+    }
+
+    #[test]
+    fn run_limited_captura_y_respeta_el_plazo() {
+        let r = run_limited(
+            &mut sh("echo out; echo err >&2; exit 2"),
+            Duration::from_secs(5),
+            64,
+        )
+        .unwrap();
+        assert_eq!(r.status.and_then(|s| s.code()), Some(2));
+        assert_eq!(
+            (&r.stdout[..], &r.stderr[..]),
+            (&b"out\n"[..], &b"err\n"[..])
+        );
+
+        let t = Instant::now();
+        let r = run_limited(
+            &mut sh("sleep 41 & sleep 41"),
+            Duration::from_millis(300),
+            64,
+        )
+        .unwrap();
+        assert!(r.status.is_none());
+        assert!(t.elapsed() < Duration::from_secs(2), "{:?}", t.elapsed());
+        let left = Command::new("pgrep")
+            .args(["-f", "sleep 41"])
+            .status()
+            .unwrap();
+        assert!(!left.success(), "quedó un hijo vivo");
+
+        // Sin terminal de control: /dev/tty no se puede abrir.
+        let r = run_limited(&mut sh("exec 3</dev/tty"), Duration::from_secs(5), 0).unwrap();
+        assert!(!r.status.unwrap().success());
+
+        // Tope de lectura sin bloquear.
+        let r = run_limited(
+            &mut sh("head -c 300000 /dev/zero"),
+            Duration::from_secs(5),
+            10,
+        )
+        .unwrap();
+        assert_eq!(r.stdout.len(), 10);
     }
 }

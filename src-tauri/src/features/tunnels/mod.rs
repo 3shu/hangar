@@ -11,7 +11,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
 use crate::core::db::Db;
-use crate::core::error::{AppError, AppResult};
+use crate::core::error::{AppError, AppResult, Msg};
 use crate::features::servers::{self, ssh_config::SshConfigError, store::Target};
 use store::{Tunnel, TunnelInput, TunnelKind};
 use supervisor::{TunnelState, Tunnels};
@@ -44,9 +44,7 @@ pub fn tunnel_create(db: State<'_, Db>, input: TunnelInput) -> AppResult<Tunnel>
 
 fn ensure_stopped(tunnels: &Tunnels, id: u32) -> AppResult<()> {
     if tunnels.is_running(id) {
-        return Err(AppError::InvalidArgument(
-            "detén el túnel antes de editarlo o borrarlo".into(),
-        ));
+        return Err(Msg::TunnelRunning.into());
     }
     Ok(())
 }
@@ -98,7 +96,7 @@ async fn blocking<T: Send + 'static>(
 ) -> AppResult<T> {
     tauri::async_runtime::spawn_blocking(f)
         .await
-        .map_err(|e| AppError::Internal(e.to_string()))?
+        .map_err(AppError::internal)?
 }
 
 /// Lee destino y llave en este momento: un cambio del servidor vale al reiniciar.

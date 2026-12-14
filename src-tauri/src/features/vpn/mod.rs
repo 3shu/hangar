@@ -7,34 +7,68 @@ use std::path::PathBuf;
 
 use tauri::State;
 
-use crate::core::error::{AppError, AppResult};
+use crate::core::error::{AppError, AppResult, Msg};
 use import::ImportError;
+use profile::ProfileError;
 use service::{Credentials, Vpn, VpnError, VpnStatus};
 
 impl From<VpnError> for AppError {
     fn from(e: VpnError) -> Self {
         match e {
-            VpnError::UnknownProfile(_) | VpnError::AuthFile | VpnError::InUse => {
-                AppError::InvalidArgument(e.to_string())
-            }
-            e => AppError::Internal(e.to_string()),
+            VpnError::UnknownProfile(_) => Msg::NotFound.into(),
+            VpnError::AuthFile => Msg::AuthFile.into(),
+            VpnError::InUse => Msg::ProfileInUse.into(),
+            VpnError::Busy => AppError::Internal(Msg::VpnBusy),
+            VpnError::Forbidden => AppError::Internal(Msg::ProfileForbidden { findings: vec![] }),
+            VpnError::NoBinary => AppError::Internal(Msg::BinaryMissing {
+                name: "openvpn".into(),
+            }),
+            VpnError::Profile(e) => e.into(),
+            VpnError::Credentials(_) => Msg::CredentialNewline.into(),
+            VpnError::Keychain(e) => AppError::Internal(Msg::raw(e.to_string())),
+            e => AppError::internal(e),
         }
     }
 }
 
 impl From<ImportError> for AppError {
     fn from(e: ImportError) -> Self {
-        let list = |f: &[profile::Finding]| {
-            f.iter()
-                .map(|f| format!("línea {}: {}", f.line, f.directive))
-                .collect::<Vec<_>>()
-                .join(", ")
-        };
-        match &e {
-            ImportError::NeedsConfirmation(f) => AppError::NeedsConfirmation(list(f)),
-            ImportError::Forbidden(f) => AppError::InvalidArgument(format!("{e}: {}", list(f))),
-            _ => AppError::InvalidArgument(e.to_string()),
-        }
+        AppError::InvalidArgument(match e {
+            ImportError::NeedsConfirmation(findings) => {
+                return AppError::NeedsConfirmation(vec![Msg::ProfileScripts { findings }]);
+            }
+            ImportError::Forbidden(findings) => Msg::ProfileForbidden { findings },
+            ImportError::Parse(e) => return e.into(),
+            ImportError::Unsupported { directive, line } => Msg::ProfileUnsupported {
+                line: line as u32,
+                directive,
+            },
+            ImportError::NotFile(p) => Msg::PathNotFile {
+                path: p.display().to_string(),
+            },
+            ImportError::TooLarge(p) => Msg::FileTooLarge {
+                path: p.display().to_string(),
+            },
+            ImportError::File { path, reason } => Msg::raw(format!("{}: {reason}", path.display())),
+            ImportError::NotUtf8 => Msg::ProfileNotUtf8,
+            ImportError::Io(e) => return AppError::internal(e),
+        })
+    }
+}
+
+impl From<ProfileError> for AppError {
+    fn from(e: ProfileError) -> Self {
+        AppError::InvalidArgument(match e {
+            ProfileError::UnclosedBlock { line, name } => Msg::UnclosedBlock {
+                line: line as u32,
+                name,
+            },
+            ProfileError::StrayClose { line, name } => Msg::StrayClose {
+                line: line as u32,
+                name,
+            },
+            ProfileError::Quote(line) => Msg::UnclosedQuote { line: line as u32 },
+        })
     }
 }
 
@@ -56,9 +90,7 @@ pub fn vpn_import(
 ) -> AppResult<ImportResult> {
     let path = PathBuf::from(path);
     if !path.is_absolute() || path.extension().is_none_or(|e| e != "ovpn") {
-        return Err(AppError::InvalidArgument(
-            "se espera la ruta absoluta de un .ovpn".into(),
-        ));
+        return Err(Msg::OvpnPathExpected.into());
     }
     let imp = import::import(&path, vpn.root(), allow_scripts)?;
     let id = imp
@@ -112,9 +144,7 @@ pub fn vpn_disconnect(vpn: State<'_, Vpn>) {
 pub fn vpn_save_credentials_file(vpn: State<'_, Vpn>, id: String, path: String) -> AppResult<()> {
     let path = PathBuf::from(path);
     if !path.is_absolute() {
-        return Err(AppError::InvalidArgument(
-            "se espera una ruta absoluta".into(),
-        ));
+        return Err(Msg::PathNotAbsolute.into());
     }
     Ok(vpn.save_credentials_file(&id, &path)?)
 }

@@ -30,6 +30,10 @@ pub enum ImportError {
     NeedsConfirmation(Vec<Finding>),
     #[error("línea {line}: {directive} con archivo de credenciales no está soportado")]
     Unsupported { directive: String, line: usize },
+    #[error("{0}: no es un archivo regular")]
+    NotFile(PathBuf),
+    #[error("{0}: demasiado grande")]
+    TooLarge(PathBuf),
     #[error("{path}: {reason}")]
     File { path: PathBuf, reason: String },
     #[error("el perfil no es texto UTF-8")]
@@ -117,16 +121,15 @@ pub fn import(src: &Path, root: &Path, allow_scripts: bool) -> Result<Imported, 
 }
 
 fn read_limited(path: &Path) -> Result<Vec<u8>, ImportError> {
-    let err = |reason: &str| ImportError::File {
+    let meta = fs::metadata(path).map_err(|e| ImportError::File {
         path: path.to_owned(),
-        reason: reason.into(),
-    };
-    let meta = fs::metadata(path).map_err(|e| err(&e.to_string()))?;
+        reason: e.to_string(),
+    })?;
     if !meta.is_file() {
-        return Err(err("no es un archivo regular"));
+        return Err(ImportError::NotFile(path.to_owned()));
     }
     if meta.len() > MAX_FILE {
-        return Err(err("demasiado grande"));
+        return Err(ImportError::TooLarge(path.to_owned()));
     }
     let mut buf = Vec::new();
     fs::File::open(path)?

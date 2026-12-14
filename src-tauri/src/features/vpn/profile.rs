@@ -2,7 +2,7 @@
 //! El texto puede contener claves en línea: nunca se registra ni se devuelve el
 //! contenido de los bloques `<ca>…</ca>`, solo su nombre.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Directivas que la app fija ella misma, que escriben archivos como root o que
 /// cargan código: se rechaza el perfil (ADR-001).
@@ -83,7 +83,7 @@ pub struct FileRef {
     pub line: usize,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum Risk {
     /// La app no lo admite: el perfil se rechaza.
@@ -92,10 +92,11 @@ pub enum Risk {
     Script,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Finding {
     pub directive: String,
+    #[specta(type = u32)]
     pub line: usize,
     pub risk: Risk,
 }

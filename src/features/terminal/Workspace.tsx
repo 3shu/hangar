@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import "@xterm/xterm/css/xterm.css";
 import { commands, events, type Environment } from "../../bindings";
 import { EnvBadge } from "../servers/ServerPanel";
-import { t } from "../../i18n";
-import { OPEN_SSH, type OpenSshDetail } from "./openSsh";
+import { errorText, t } from "../../i18n";
+import { OPEN_REPO, OPEN_SSH, type OpenRepoDetail, type OpenSshDetail } from "./openSsh";
 import { TermSession } from "./session";
 
 interface Tab {
@@ -52,7 +52,7 @@ export function TerminalWorkspace() {
         add(await opener(hostRef.current), label, env);
         setError(null);
       } catch (e) {
-        setError(String(e instanceof Object && "message" in e ? e.message : e));
+        setError(errorText(e));
       }
     },
     [add],
@@ -65,8 +65,16 @@ export function TerminalWorkspace() {
       const { id, name, env } = (e as CustomEvent<OpenSshDetail>).detail;
       openWith((host) => TermSession.openSsh(host, id), name, env);
     };
+    const onRepo = (e: Event) => {
+      const { id, name } = (e as CustomEvent<OpenRepoDetail>).detail;
+      openWith((host) => TermSession.openRepo(host, id), name);
+    };
     window.addEventListener(OPEN_SSH, onSsh);
-    return () => window.removeEventListener(OPEN_SSH, onSsh);
+    window.addEventListener(OPEN_REPO, onRepo);
+    return () => {
+      window.removeEventListener(OPEN_SSH, onSsh);
+      window.removeEventListener(OPEN_REPO, onRepo);
+    };
   }, [openWith]);
 
   const close = useCallback((tab: Tab) => {

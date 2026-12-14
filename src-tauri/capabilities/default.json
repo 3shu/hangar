@@ -1,7 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Ventana principal. Permisos mínimos; cada ventana nueva tendrá su propia capability.",
-  "windows": ["main"],
-  "permissions": ["core:default"]
+  "description": "Ventanas de Hangar: principal, compacta y terminales (ADR-013). Permisos mínimos; mostrar y crear ventanas va por comandos Rust.",
+  "windows": [
+    "main",
+    "compact",
+    "term-*"
+  ],
+  "permissions": [
+    "core:default"
+  ]
 }

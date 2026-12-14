@@ -3,7 +3,6 @@ import { requestSsh } from "../terminal/openSsh";
 import {
   commands,
   events,
-  type AppError,
   type EffectiveConfig_Serialize,
   type Environment,
   type Key,
@@ -11,7 +10,7 @@ import {
   type Server_Serialize,
   type VpnStatus_Serialize,
 } from "../../bindings";
-import { t } from "../../i18n";
+import { errorText, t } from "../../i18n";
 import { emptyForm, fromServer, toInput, type Form } from "./form";
 import { KeyPanel } from "./KeyPanel";
 import { TransferSection } from "../transfers/TransferSection";
@@ -37,7 +36,6 @@ function disconnectAndWait(): Promise<void> {
   });
 }
 
-const message = (e: unknown) => (e as Partial<AppError>)?.message ?? String(e);
 
 function describe(s: Server_Serialize): string {
   const tg = s.target;
@@ -71,7 +69,7 @@ export function ServerPanel() {
       setKeys(await commands.keyList());
       setVpnProfiles(await commands.vpnProfiles());
     } catch (e) {
-      setNotice(t.error(message(e)));
+      setNotice(t.error(errorText(e)));
     }
   }, []);
 
@@ -111,7 +109,7 @@ export function ServerPanel() {
       open(s.id, fromServer(s));
       setNotice(t.serverSaved);
     } catch (e) {
-      setNotice(t.error(message(e)));
+      setNotice(t.error(errorText(e)));
     }
   };
 
@@ -123,7 +121,7 @@ export function ServerPanel() {
       setNotice(null);
       await refresh();
     } catch (e) {
-      setNotice(t.error(message(e)));
+      setNotice(t.error(errorText(e)));
     }
   };
 
@@ -132,7 +130,7 @@ export function ServerPanel() {
     try {
       setEffective(await commands.serverEffectiveConfig(editing.id));
     } catch (e) {
-      setNotice(t.error(message(e)));
+      setNotice(t.error(errorText(e)));
     }
   };
 
@@ -145,7 +143,7 @@ export function ServerPanel() {
       setReachOf((cur) => (cur?.id === id ? { id, r } : cur));
     } catch (e) {
       setReachOf((cur) => (cur?.id === id ? null : cur));
-      setNotice(t.error(message(e)));
+      setNotice(t.error(errorText(e)));
     }
   };
 
@@ -158,7 +156,7 @@ export function ServerPanel() {
       if (active) await disconnectAndWait();
       await commands.vpnConnect(required, null, null, null, false);
     } catch (e) {
-      setNotice(t.serverVpnSwitchFailed(message(e)));
+      setNotice(t.serverVpnSwitchFailed(errorText(e)));
     }
     setSwitching(false);
   };
@@ -170,7 +168,7 @@ export function ServerPanel() {
       const aliases = await commands.serverSshAliases();
       setImporting({ aliases, picked: aliases });
     } catch (e) {
-      setNotice(t.error(message(e)));
+      setNotice(t.error(errorText(e)));
     }
   };
 
@@ -186,7 +184,7 @@ export function ServerPanel() {
     for (const alias of importing.picked) {
       await commands
         .serverCreate(toInput({ ...emptyForm, name: alias, alias })!)
-        .catch((e) => failed.push(`${alias}: ${message(e)}`));
+        .catch((e) => failed.push(`${alias}: ${errorText(e)}`));
     }
     setImporting(null);
     await refresh();

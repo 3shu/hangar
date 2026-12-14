@@ -140,13 +140,31 @@ body,
 .main .workspace {
   min-width: 0;
 }
-.servers {
+.side {
   width: 220px;
   flex-shrink: 0;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
   background: #232323;
   border-right: 1px solid #333;
+}
+.servers {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
   font-size: 12px;
+}
+.servers.repos {
+  border-top: 1px solid #333;
+}
+.repo-path {
+  color: #888;
+  word-break: break-all;
+}
+.repo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 .servers header {
   display: flex;
@@ -394,4 +412,91 @@ body,
 }
 .transfers small {
   overflow-wrap: anywhere;
+}
+
+/* Ventana de la barra de menú (ADR-013). */
+.compact {
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  font-size: 13px;
+}
+.compact .row {
+  display: flex;
+  gap: 6px;
+}
+.compact-vpn {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.compact-servers {
+  flex: 1;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.compact-servers li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.compact-servers li button {
+  flex: 1;
+  text-align: left;
+}
+.compact .hint {
+  margin: 0;
+  color: #999;
+}
+
+/* Launcher (ADR-014). */
+.launcher {
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  gap: 8px;
+}
+.launcher input {
+  font-size: 18px;
+  padding: 8px 10px;
+}
+.launcher ul {
+  flex: 1;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.launcher li {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-radius: 5px;
+  cursor: default;
+}
+.launcher li.selected {
+  background: #2f4f7f;
+}
+.launcher .hint,
+.shortcut-setting .error-x {
+  color: #999;
+  font-size: 12px;
+}
+.shortcut-setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  font-size: 12px;
+}
+.shortcut-setting input {
+  width: 110px;
 }
