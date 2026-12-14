@@ -4,7 +4,8 @@ pub mod rsync;
 pub mod runner;
 pub mod store;
 
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde::Serialize;
@@ -47,8 +48,8 @@ pub fn transfer_list(db: State<'_, Db>) -> AppResult<Vec<Transfer>> {
     Ok(store::list(&db.conn())?)
 }
 
-/// Lanza una transferencia. En Production falla con `NeedsConfirmation` hasta que
-/// se repite con `confirmed`.
+/// Lanza una transferencia. En Production, o si una descarga sobrescribiría algo
+/// local, falla con `NeedsConfirmation` hasta que se repite con `confirmed`.
 #[tauri::command]
 pub fn transfer_start(
     app: AppHandle,
@@ -58,13 +59,22 @@ pub fn transfer_start(
     confirmed: bool,
 ) -> AppResult<Transfer> {
     let server = servers::store::get(&db.conn(), input.server_id)?;
-    if server.data.environment == Environment::Production && !confirmed {
-        return Err(AppError::NeedsConfirmation(format!(
+    check_local(&input)?;
+    let mut why = Vec::new();
+    if server.data.environment == Environment::Production {
+        why.push(format!(
             "transferencia en Production ({})",
             server.data.name
-        )));
+        ));
     }
-    check_local(&input)?;
+    if input.direction == Direction::Download
+        && let Some(p) = overwrites(Path::new(&input.local_path), &input.remote_path)
+    {
+        why.push(format!("sobrescribe {}", p.display()));
+    }
+    if !why.is_empty() && !confirmed {
+        return Err(AppError::NeedsConfirmation(why.join("; ")));
+    }
     let rsync = binaries::resolve("rsync", &[]).ok_or(RsyncError::Unsupported)?;
     rsync::check_version(&binaries::version(&rsync).unwrap_or_default())?;
     let ssh = binaries::resolve("ssh", &[]).ok_or(SshConfigError::NoBinary)?;
@@ -124,6 +134,30 @@ fn check_local(t: &TransferInput) -> Result<(), AppError> {
     })
 }
 
+/// Destino local efectivo de una descarga (semántica de rsync): si `local` es una
+/// carpeta (existente o con `/` final) y el remoto no acaba en `/`, rsync escribe
+/// en `local/<nombre remoto>`.
+fn download_dest(local: &Path, remote: &str) -> PathBuf {
+    let into = local.is_dir() || local.as_os_str().to_string_lossy().ends_with('/');
+    match Path::new(remote).file_name() {
+        Some(name) if into && !remote.ends_with('/') => local.join(name),
+        _ => local.to_path_buf(),
+    }
+}
+
+/// Lo que la descarga sobrescribiría: un archivo o una carpeta con contenido.
+/// ponytail: aviso por destino, no por archivo; listar cada archivo exigiría un
+/// `rsync -n` previo.
+fn overwrites(local: &Path, remote: &str) -> Option<PathBuf> {
+    let d = download_dest(local, remote);
+    let used = match fs::symlink_metadata(&d) {
+        Ok(m) if m.is_dir() => fs::read_dir(&d).map_or(true, |mut r| r.next().is_some()),
+        Ok(_) => true,
+        Err(_) => false,
+    };
+    used.then_some(d)
+}
+
 fn done(app: &AppHandle, id: u32, outcome: Outcome, bytes: u64) {
     let (status, error) = match outcome {
         Outcome::Completed => (TransferStatus::Completed, None),
@@ -166,11 +200,34 @@ mod tests {
     use super::*;
     use crate::features::servers::sshd_fixture::{Sshd, keygen};
     use crate::features::servers::store::Target;
-    use std::fs;
     use std::os::unix::fs::PermissionsExt;
     use std::sync::mpsc;
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
+
+    #[test]
+    fn destino_de_descarga() {
+        let dir = std::env::temp_dir().join(format!("hangar-dest-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("vacia")).unwrap();
+        fs::create_dir_all(dir.join("llena")).unwrap();
+        fs::write(dir.join("llena/a"), b"").unwrap();
+        fs::write(dir.join("f.txt"), b"").unwrap();
+        let w = |l: &str, r: &str| overwrites(&dir.join(l), r);
+
+        // Carpeta existente + remoto sin `/` final: escribe dentro.
+        assert_eq!(w("llena", "x/a"), Some(dir.join("llena/a")));
+        assert_eq!(w("llena", "x/b"), None);
+        // Remoto con `/` final: el contenido va a la carpeta misma.
+        assert_eq!(w("llena", "x/"), Some(dir.join("llena")));
+        assert_eq!(w("vacia", "x/"), None);
+        // Archivo existente o nuevo.
+        assert_eq!(w("f.txt", "f.txt"), Some(dir.join("f.txt")));
+        assert_eq!(w("nuevo.txt", "f.txt"), None);
+        // `/` final en una carpeta que aún no existe: rsync la crea.
+        assert_eq!(w("nueva/", "f.txt"), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     /// Subida, descarga y cancelación reales contra el `sshd` del contenedor.
     /// `cargo test --lib -- --ignored rsync_contenedor`.

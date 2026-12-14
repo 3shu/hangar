@@ -550,8 +550,8 @@ Estado: `[x]` hecho, `[ ]` pendiente. Se actualiza en cada PR.
 ### Fase 4. Túneles y transferencias (3 semanas)
 
 - [x] Túneles `-L`/`-R`/`-D` con ProcessManager.
-- [ ] rsync upload/download, progreso, cancelación, historial.
-- [ ] Validación de rutas y destinos.
+- [x] rsync upload/download, progreso, cancelación, historial.
+- [x] Validación de rutas y destinos (caracteres de control, longitud, confirmación si una descarga sobrescribe).
 
 **Puerta:** transferencia con progreso y cancelación limpia; túnel a una base de datos funcionando; ninguna pérdida de procesos.
 

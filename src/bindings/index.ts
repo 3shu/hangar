@@ -83,8 +83,8 @@ export const commands = {
 	tunnelStop: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("tunnel_stop", { id }, options),
 	transferList: (options?: InvokeOptions) => __TAURI_INVOKE<Transfer_Serialize[]>("transfer_list", undefined, options),
 	/**
-	 * Lanza una transferencia. En Production falla con `NeedsConfirmation` hasta que
-	 * se repite con `confirmed`.
+	 * Lanza una transferencia. En Production, o si una descarga sobrescribiría algo
+	 * local, falla con `NeedsConfirmation` hasta que se repite con `confirmed`.
 	 */
 	transferStart: (input: TransferInput, confirmed: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Transfer_Serialize>("transfer_start", { input, confirmed }, options),
 	/** Asíncrono: espera a que rsync termine (≤ plazos de terminación). */

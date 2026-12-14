@@ -17,6 +17,17 @@ pub enum RsyncError {
     RemoteEmpty,
     #[error("no se admiten comillas simples en {0}")]
     Quote(&'static str),
+    #[error("la ruta {0} tiene caracteres de control o supera 4096 bytes")]
+    BadPath(&'static str),
+}
+
+/// Un `\0` haría fallar el spawn con un error opaco y un salto de línea ensucia el
+/// historial y los logs.
+fn check_path(p: &str, what: &'static str) -> Result<(), RsyncError> {
+    if p.len() > 4096 || p.chars().any(char::is_control) {
+        return Err(RsyncError::BadPath(what));
+    }
+    Ok(())
 }
 
 /// `rsync  version 3.5.2  protocol version 33` → Ok; `openrsync` o < 3.1 → error.
@@ -57,6 +68,8 @@ pub fn rsync_args(
     if remote.is_empty() {
         return Err(RsyncError::RemoteEmpty);
     }
+    check_path(local, "local")?;
+    check_path(remote, "remota")?;
     let mut a: Vec<String> = FIXED.map(str::to_owned).into();
     a.extend(["-e".to_owned(), ssh_command(ssh, target, key, control)?]);
     let remote = format!("{}:{remote}", host(target));
@@ -272,6 +285,12 @@ mod tests {
         assert_eq!(r(None, "rel/a", "b"), Err(RsyncError::LocalNotAbsolute));
         assert_eq!(r(None, "host:/a", "b"), Err(RsyncError::LocalNotAbsolute));
         assert_eq!(r(None, "/a", ""), Err(RsyncError::RemoteEmpty));
+        assert_eq!(r(None, "/a\0b", "b"), Err(RsyncError::BadPath("local")));
+        assert_eq!(r(None, "/a", "b\nc"), Err(RsyncError::BadPath("remota")));
+        let long = "x".repeat(4097);
+        let r =
+            |key, l, r: &str| rsync_args(Path::new(SSH), &t, key, None, Direction::Upload, l, r);
+        assert_eq!(r(None, "/a", &long), Err(RsyncError::BadPath("remota")));
         assert_eq!(
             r(Some("/k/it's.pem"), "/a", "b"),
             Err(RsyncError::Quote("la ruta de la llave"))

@@ -154,7 +154,7 @@ export const en = {
   transferSlashHint: "A trailing / on the source copies the folder's contents, not the folder. Nothing is deleted at the destination.",
   transferStart: "Transfer",
   transferCancel: "Cancel",
-  transferConfirm: "Transfer to Production",
+  transferConfirm: "Confirm and transfer",
   transferConfirmHint: (detail: string) => `Confirmation required: ${detail}`,
   transferStatus: {
     running: "In progress",

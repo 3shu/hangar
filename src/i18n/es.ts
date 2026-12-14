@@ -152,7 +152,7 @@ export const es: Messages = {
   transferSlashHint: "Una / final en el origen copia el contenido de la carpeta, no la carpeta. Nunca se borra nada en el destino.",
   transferStart: "Transferir",
   transferCancel: "Cancelar",
-  transferConfirm: "Transferir a Production",
+  transferConfirm: "Confirmar y transferir",
   transferConfirmHint: (detail) => `Se requiere confirmación: ${detail}`,
   transferStatus: {
     running: "En curso",
