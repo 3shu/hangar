@@ -75,6 +75,19 @@ fn toggle_compact<R: Runtime>(app: &AppHandle<R>, rect: &Rect) {
     }
     let _ = w.show();
     let _ = w.set_focus();
+    // macOS a veces no activa la app al primer intento (sobre todo al cambiar de
+    // pantalla): sin foco no se escribe en ella ni se oculta al perderlo.
+    // ponytail: reintentos a ciegas; un NSPanel no activante si siguen fallando.
+    std::thread::spawn(move || {
+        for _ in 0..3 {
+            std::thread::sleep(std::time::Duration::from_millis(120));
+            if !w.is_visible().unwrap_or(false) || w.is_focused().unwrap_or(true) {
+                return;
+            }
+            tracing::info!("la ventana compacta no tomó el foco: reintento");
+            let _ = w.set_focus();
+        }
+    });
 }
 
 pub fn create_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {

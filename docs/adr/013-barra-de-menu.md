@@ -28,4 +28,5 @@ La Fase 6 pide un icono en la barra de menú desde el que se pueda conectar la V
 
 ## Consecuencias
 - Hay una dependencia nueva (`tauri-plugin-single-instance`) y una feature nueva de `tauri`. Requiere revisión humana porque cambia ventanas y procesos.
+- Al mostrarse, la ventana compacta a veces no recibía el foco (y entonces no se ocultaba) en monitores secundarios. Se reintenta `set_focus` hasta 3 veces y queda registrado en el log; si vuelve a fallar, la ventana pasa a ser un `NSPanel` no activante.
 - ponytail: el icono de la bandeja es el de la app y no un *template* monocromo. Se cambia cuando haya arte propio.
