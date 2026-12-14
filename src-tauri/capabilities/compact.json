@@ -1,0 +1,22 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "compact",
+  "description": "Ventana compacta de la barra de menú (ADR-013): VPN y abrir servidores (ADR-017).",
+  "windows": [
+    "compact"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-app-quit",
+    "allow-server-list",
+    "allow-system-ui-language",
+    "allow-terminal-window-open",
+    "allow-vpn-connect",
+    "allow-vpn-disconnect",
+    "allow-vpn-has-credentials",
+    "allow-vpn-profiles",
+    "allow-vpn-status",
+    "allow-window-show-main"
+  ]
+}

@@ -1,3 +1,70 @@
+/// Comandos de la app (ADR-017). Con esta lista, Tauri aplica el ACL también a
+/// ellos: cada ventana necesita `allow-<comando>` en su capability. Debe coincidir
+/// con `collect_commands!` en `lib.rs` (lo comprueba una prueba).
+const COMMANDS: &[&str] = &[
+    "system_ui_language",
+    "terminal_open",
+    "terminal_write",
+    "terminal_resize",
+    "terminal_ack",
+    "terminal_attach",
+    "terminal_close",
+    "vpn_import",
+    "vpn_profiles",
+    "vpn_status",
+    "vpn_connect",
+    "vpn_disconnect",
+    "vpn_save_credentials_file",
+    "vpn_delete",
+    "vpn_has_credentials",
+    "vpn_forget_credentials",
+    "server_list",
+    "server_create",
+    "server_update",
+    "server_delete",
+    "server_effective_config",
+    "server_ssh_aliases",
+    "server_check",
+    "terminal_open_ssh",
+    "key_list",
+    "key_check",
+    "key_register",
+    "key_delete",
+    "tunnel_list",
+    "tunnel_create",
+    "tunnel_update",
+    "tunnel_delete",
+    "tunnel_start",
+    "tunnel_stop",
+    "transfer_list",
+    "transfer_start",
+    "transfer_cancel",
+    "repo_list",
+    "repo_add",
+    "repo_delete",
+    "repo_scan",
+    "repo_status",
+    "repo_sync",
+    "repo_open_editor",
+    "repo_open_terminal",
+    "window_show_main",
+    "app_quit",
+    "terminal_window_open",
+    "launcher_hide",
+    "settings_shortcut",
+    "settings_set_shortcut",
+    "activity_list",
+    "activity_clear",
+    "activity_retention",
+    "activity_set_retention",
+    "config_export",
+    "config_import",
+];
+
 fn main() {
-    tauri_build::build()
+    tauri_build::try_build(
+        tauri_build::Attributes::new()
+            .app_manifest(tauri_build::AppManifest::new().commands(COMMANDS)),
+    )
+    .expect("tauri-build falló");
 }

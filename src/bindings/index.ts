@@ -6,7 +6,6 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
-	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
 	/** Idioma de la interfaz según las preferencias del sistema (ADR-009). */
 	systemUiLanguage: (options?: InvokeOptions) => __TAURI_INVOKE<UiLanguage>("system_ui_language", undefined, options),
 	/** Abre la shell de login del usuario en un PTY. La salida llega por `output` como bytes. */
@@ -203,11 +202,6 @@ export type Activity_Serialize = {
 export type AppError = { kind: "Internal"; message: Msg } | { kind: "InvalidArgument"; message: Msg } | 
 /**  La operación necesita que el usuario confirme algo; repetirla con confirmación. */
 { kind: "NeedsConfirmation"; message: Msg[] };
-
-export type AppInfo = {
-	name: string,
-	version: string,
-};
 
 export type Counts = {
 	servers: number,

@@ -1,6 +1,6 @@
 # ADR-017: Endurecimiento de capabilities y CSP
 
-**Estado:** Propuesto (Fase 7, 2026-12-14).
+**Estado:** Aceptado (Fase 7, 2026-12-14).
 
 ## Contexto
 La Fase 7 pide endurecer las capacidades de Tauri (spec 13), y CLAUDE.md fija «capabilities mínimas por ventana». La auditoría del código de `tauri` 2.13.0 (`webview/mod.rs`, `on_message`) y de `tauri-build` 2.8.0 encontró lo siguiente:
@@ -27,7 +27,7 @@ La Fase 7 pide endurecer las capacidades de Tauri (spec 13), y CLAUDE.md fija «
 1. **Manifiesto de comandos:** `build.rs` pasa a `tauri_build::try_build` con `AppManifest::new().commands(COMMANDS)`, con los mismos nombres que `collect_commands!`. Desde ese momento, cada comando necesita un `allow-<comando>` en la capability de la ventana que lo usa. Lo que no está concedido se rechaza.
 2. **Una capability por tipo de ventana:** `main.json`, `compact.json`, `launcher.json` y `terminal.json` (`term-*`). Cada una lleva `core:event:allow-listen` y `core:event:allow-unlisten` (salvo el launcher, que no escucha eventos) y solo los `allow-*` de su tabla. `core:default` desaparece de todas.
 3. **Se borra `app_info`.**
-4. **CSP:** queda igual. Se añade `app.security.freezePrototype: true`, que congela `Object.prototype` para cortar la contaminación de prototipos.
+4. **CSP:** queda igual.
 5. **Pruebas que impiden que se desincronicen:**
    - Una prueba de Rust comprueba que la lista de `build.rs` y `collect_commands!` tienen los mismos comandos. Sin ella, un comando nuevo quedaría rechazado en tiempo de ejecución sin que nada fallara al compilar.
    - Una prueba de Node (`capabilities.test.ts`) recorre los imports desde la vista de cada ventana y comprueba que cada `commands.x` que usa está concedido en su capability. Así, un permiso olvidado falla en `pnpm test` y no en la app.
@@ -36,6 +36,7 @@ La Fase 7 pide endurecer las capacidades de Tauri (spec 13), y CLAUDE.md fija «
 - **Mantener una capability común para `main`, `compact` y `term-*`:** es más simple, pero una terminal (que muestra la salida de servidores remotos) tendría acceso a la configuración, las llaves y la VPN.
 - **Comprobar la ventana dentro de cada comando:** repite en Rust lo que el ACL de Tauri ya hace.
 - **Una lista negra con `deny-*`:** se olvida al añadir comandos; la lista blanca falla de forma segura.
+- **`app.security.freezePrototype`:** se probó y xterm 6 falla al cargar (`Attempted to assign to readonly property` en `xterm.mjs`), porque escribe en un prototipo. Se reconsidera si xterm lo admite.
 - **Quitar `'unsafe-inline'` de `style-src`:** rompe xterm y los estilos de React a cambio de muy poco, porque los scripts ya están cerrados.
 
 ## Criterios de aceptación

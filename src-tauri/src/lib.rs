@@ -2,7 +2,6 @@ mod core;
 mod features;
 mod platform;
 
-use serde::Serialize;
 use tauri::Manager;
 use tauri_specta::{Builder, collect_commands, collect_events};
 
@@ -20,22 +19,6 @@ use crate::features::vpn::{self, service::Vpn, service::VpnStatus};
 use crate::platform::launcher::{self, Launcher};
 use crate::platform::windows::{self, TermWindows};
 
-#[derive(Debug, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct AppInfo {
-    pub name: String,
-    pub version: String,
-}
-
-#[tauri::command]
-fn app_info(app: tauri::AppHandle) -> AppInfo {
-    let pkg = app.package_info();
-    AppInfo {
-        name: pkg.name.clone(),
-        version: pkg.version.to_string(),
-    }
-}
-
 /// Idioma de la interfaz según las preferencias del sistema (ADR-009).
 #[tauri::command]
 fn system_ui_language() -> UiLanguage {
@@ -47,7 +30,6 @@ const BINDINGS_PATH: &str = "../src/bindings/index.ts";
 fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
-            app_info,
             system_ui_language,
             terminal::terminal_open,
             terminal::terminal_write,
@@ -216,5 +198,28 @@ mod tests {
     #[test]
     fn export_bindings() {
         super::export_bindings(&super::specta_builder()).unwrap();
+    }
+
+    /// ADR-017: un comando fuera de la lista de `build.rs` quedaría rechazado por el
+    /// ACL en tiempo de ejecución, sin que nada fallara al compilar.
+    #[test]
+    fn manifiesto_de_comandos_sincronizado() {
+        fn between<'a>(s: &'a str, start: &str, end: &str) -> &'a str {
+            let i = s.find(start).unwrap() + start.len();
+            &s[i..i + s[i..].find(end).unwrap()]
+        }
+        let mut registered: Vec<&str> = between(include_str!("lib.rs"), "collect_commands![", "]")
+            .split(',')
+            .filter_map(|c| c.trim().rsplit("::").next().filter(|c| !c.is_empty()))
+            .collect();
+        let mut manifest: Vec<&str> = between(include_str!("../build.rs"), "&[\n", "];")
+            .split(',')
+            .map(|c| c.trim().trim_matches('"'))
+            .filter(|c| !c.is_empty())
+            .collect();
+        registered.sort_unstable();
+        manifest.sort_unstable();
+        assert!(registered.len() > 50);
+        assert_eq!(registered, manifest);
     }
 }
