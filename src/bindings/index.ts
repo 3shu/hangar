@@ -151,13 +151,10 @@ export const tauriEvents = {
 };
 
 /* Types */
-/**
- *  Error común serializable hacia el frontend. Cada feature añade variantes
- *  (o define su propio `thiserror` y lo convierte aquí) cuando las necesite.
- */
-export type AppError = { kind: "Internal"; message: string } | { kind: "InvalidArgument"; message: string } | 
+/**  Error común serializable hacia el frontend. */
+export type AppError = { kind: "Internal"; message: Msg } | { kind: "InvalidArgument"; message: Msg } | 
 /**  La operación necesita que el usuario confirme algo; repetirla con confirmación. */
-{ kind: "NeedsConfirmation"; message: string };
+{ kind: "NeedsConfirmation"; message: Msg[] };
 
 export type AppInfo = {
 	name: string,
@@ -185,6 +182,12 @@ export type EffectiveConfig_Serialize = {
 };
 
 export type Environment = "development" | "staging" | "production";
+
+export type Finding = {
+	directive: string,
+	line: number,
+	risk: Risk,
+};
 
 export type ImportResult = ImportResult_Serialize | ImportResult_Deserialize;
 
@@ -222,6 +225,24 @@ export type KeyStatus = "ok" |
 "passphrase" | "notAKey" | "missing" | 
 /**  Permisos amplios: `ssh-keygen` la rechazaría; se comprueba tras corregirlos. */
 "unchecked";
+
+/**
+ *  Texto para el usuario como código y datos; el frontend lo traduce (ADR-012).
+ *  Una variante nueva necesita sus entradas en `src/i18n/en.ts` y `es.ts`.
+ */
+export type Msg = 
+/**  Salida de otra herramienta (git, ssh, rsync, openvpn, el sistema), tal cual. */
+{ code: "raw"; text: string } | 
+/**  Fallo inesperado (SQLite, E/S, un error de programación). */
+{ code: "internal"; text: string } | { code: "notFound" } | { code: "binaryMissing"; name: string } | { code: "pathInvalid" } | { code: "pathNotAbsolute" } | { code: "pathMissing" } | { code: "folderMissing" } | { code: "pathNotUtf8" } | { code: "pathNotFile"; path: string } | { code: "fileTooLarge"; path: string } | { code: "nameLength" } | { code: "duplicateServer" } | { code: "serverMissing" } | { code: "serverHasTunnels" } | { code: "vpnProfileInvalid" } | { code: "vpnProfileMissing" } | { code: "notesTooLong" } | { code: "aliasInvalid" } | { code: "hostInvalid" } | { code: "portRange" } | { code: "userInvalid" } | { code: "userRequiredWithKey" } | { code: "sshConfigFailed"; text: string } | { code: "keyMissing" } | { code: "duplicateKey" } | { code: "keyInUse" } | { code: "notAKey" } | 
+/**  Confirmación: permisos amplios en una llave (`mode` en octal, p. ej. `0644`). */
+{ code: "keyPerms"; path: string; mode: string } | { code: "duplicateRepo" } | { code: "notARepo" } | { code: "gitTimeout" } | { code: "gitFailed" } | { code: "vscodeFailed" } | { code: "listenPortRange" } | { code: "socksNoTarget" } | { code: "targetHostInvalid" } | { code: "targetPortRange" } | { code: "targetMissing" } | { code: "tunnelRunning" } | { code: "portInUse" } | { code: "rsyncUnsupported" } | { code: "remoteEmpty" } | { code: "quote" } | 
+/**  Confirmación: transferencia a un servidor de Production. */
+{ code: "productionTransfer"; server: string } | 
+/**  Confirmación: la descarga sobrescribe algo local. */
+{ code: "overwrites"; path: string } | { code: "hostKeyUnknown" } | { code: "hostKeyChanged" } | { code: "authFailed" } | { code: "rsyncFailed" } | { code: "transferInterrupted" } | { code: "sessionMissing" } | { code: "sessionExited" } | { code: "inputFull" } | { code: "vpnBusy" } | { code: "ovpnPathExpected" } | { code: "profileForbidden"; findings: Finding[] } | 
+/**  Confirmación: el perfil ejecuta programas (que no se ejecutarán). */
+{ code: "profileScripts"; findings: Finding[] } | { code: "profileUnsupported"; line: number; directive: string } | { code: "profileNotUtf8" } | { code: "unclosedBlock"; line: number; name: string } | { code: "strayClose"; line: number; name: string } | { code: "unclosedQuote"; line: number } | { code: "authFile" } | { code: "profileInUse" } | { code: "credentialNewline" } | { code: "vpnAwaitingAuth" } | { code: "vpnNoNetwork" } | { code: "vpnAuthCanceled" } | { code: "vpnStartFailed"; text: string } | { code: "vpnNoManagement"; text: string } | { code: "vpnMissingCode"; kind: string } | { code: "vpnMissingCredentials"; kind: string } | { code: "vpnCredentialsRejected"; kind: string };
 
 export type Progress = {
 	bytes: number,
@@ -284,6 +305,12 @@ export type RepoStatus_Serialize = {
 	untracked: number,
 	conflicts: number,
 };
+
+export type Risk = 
+/**  La app no lo admite: el perfil se rechaza. */
+"forbidden" | 
+/**  Ejecuta un programa: requiere confirmación explícita. */
+"script";
 
 export type Server = Server_Serialize | Server_Deserialize;
 
@@ -358,14 +385,14 @@ export type TransferFinished_Deserialize = {
 	id: number,
 	status: TransferStatus,
 	bytes: number,
-	error?: string | null,
+	error?: Msg | null,
 };
 
 export type TransferFinished_Serialize = {
 	id: number,
 	status: TransferStatus,
 	bytes: number,
-	error: string | null,
+	error: Msg | null,
 };
 
 export type TransferInput = {
@@ -390,7 +417,7 @@ export type Transfer_Deserialize = {
 	status: TransferStatus,
 	/**  Bytes transferidos: los del último progreso visto. */
 	bytes: number,
-	error?: string | null,
+	error?: Msg | null,
 	/**  Segundos Unix. */
 	startedAt: number,
 	finishedAt?: number | null,
@@ -401,7 +428,7 @@ export type Transfer_Serialize = {
 	status: TransferStatus,
 	/**  Bytes transferidos: los del último progreso visto. */
 	bytes: number,
-	error: string | null,
+	error: Msg | null,
 	/**  Segundos Unix. */
 	startedAt: number,
 	finishedAt: number | null,
@@ -439,7 +466,7 @@ export type TunnelKind =
 /**  `-D`: proxy SOCKS local. */
 "dynamic";
 
-export type TunnelState = { kind: "stopped" } | { kind: "starting" } | { kind: "active" } | { kind: "retrying"; attempt: number; error: string } | { kind: "failed"; error: string };
+export type TunnelState = { kind: "stopped" } | { kind: "starting" } | { kind: "active" } | { kind: "retrying"; attempt: number; error: Msg } | { kind: "failed"; error: Msg };
 
 export type TunnelStatus = {
 	id: number,
@@ -477,13 +504,13 @@ export type VpnStatus = VpnStatus_Serialize | VpnStatus_Deserialize;
 export type VpnStatus_Deserialize = {
 	state: VpnState,
 	profile?: string | null,
-	detail?: string | null,
+	detail?: Msg | null,
 };
 
 export type VpnStatus_Serialize = {
 	state: VpnState,
 	profile: string | null,
-	detail: string | null,
+	detail: Msg | null,
 };
 
 /* Tauri Specta runtime */

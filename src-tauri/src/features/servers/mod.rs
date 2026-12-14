@@ -14,7 +14,7 @@ use crate::core::process::ProcessManager;
 use crate::features::terminal::{self, session::Sink, session::Terminals};
 
 use crate::core::db::Db;
-use crate::core::error::{AppError, AppResult};
+use crate::core::error::{AppError, AppResult, Msg};
 use crate::features::vpn::service::Vpn;
 use keys::{Key, KeyCheck, KeyStatus};
 use ssh_config::{EffectiveConfig, SshConfigError};
@@ -25,16 +25,25 @@ pub struct KeysRoot(pub PathBuf);
 
 impl From<StoreError> for AppError {
     fn from(e: StoreError) -> Self {
-        match e {
-            StoreError::Sqlite(e) => AppError::Internal(e.to_string()),
-            e => AppError::InvalidArgument(e.to_string()),
-        }
+        AppError::InvalidArgument(match e {
+            StoreError::Sqlite(e) => return AppError::internal(e),
+            StoreError::Invalid(m) => m,
+            StoreError::DuplicateName => Msg::DuplicateServer,
+            StoreError::NotFound => Msg::NotFound,
+            StoreError::DuplicateKey => Msg::DuplicateKey,
+            StoreError::KeyInUse => Msg::KeyInUse,
+            StoreError::DuplicateRepo => Msg::DuplicateRepo,
+        })
     }
 }
 
 impl From<SshConfigError> for AppError {
     fn from(e: SshConfigError) -> Self {
-        AppError::Internal(e.to_string())
+        AppError::Internal(match e {
+            SshConfigError::NoBinary => Msg::BinaryMissing { name: "ssh".into() },
+            SshConfigError::Failed(text) => Msg::SshConfigFailed { text },
+            e => return AppError::internal(e),
+        })
     }
 }
 
@@ -47,9 +56,7 @@ pub fn server_list(db: State<'_, Db>) -> AppResult<Vec<Server>> {
 /// lo muestra como inexistente (no se cambia nada en silencio).
 fn check_vpn(vpn: &Vpn, input: &ServerInput) -> AppResult<()> {
     match &input.vpn_profile {
-        Some(p) if !vpn.profiles().contains(p) => {
-            Err(AppError::InvalidArgument("el perfil VPN no existe".into()))
-        }
+        Some(p) if !vpn.profiles().contains(p) => Err(Msg::VpnProfileMissing.into()),
         _ => Ok(()),
     }
 }
@@ -146,19 +153,22 @@ pub async fn server_check(db: State<'_, Db>, id: u32) -> AppResult<reach::ReachR
     let r =
         tauri::async_runtime::spawn_blocking(move || reach::check(&ssh, &target, key.as_deref()))
             .await
-            .map_err(|e| AppError::Internal(e.to_string()))?
+            .map_err(AppError::internal)?
             .map_err(io_err)?;
     tracing::info!(id, reach = ?r.reach, ms = r.elapsed_ms, "comprobación de conectividad");
     Ok(r)
 }
 
 fn keygen() -> AppResult<PathBuf> {
-    crate::core::binaries::resolve("ssh-keygen", &[])
-        .ok_or_else(|| AppError::Internal("no se encontró ssh-keygen".into()))
+    crate::core::binaries::resolve("ssh-keygen", &[]).ok_or_else(|| {
+        AppError::Internal(Msg::BinaryMissing {
+            name: "ssh-keygen".into(),
+        })
+    })
 }
 
 fn io_err(e: std::io::Error) -> AppError {
-    AppError::Internal(e.to_string())
+    AppError::internal(e)
 }
 
 #[tauri::command]
@@ -188,21 +198,15 @@ pub fn key_register(
     let src = PathBuf::from(&path);
     let name = name.trim();
     if !src.is_absolute() {
-        return Err(AppError::InvalidArgument(
-            "se espera una ruta absoluta".into(),
-        ));
+        return Err(Msg::PathNotAbsolute.into());
     }
     if name.is_empty() || name.chars().count() > 64 || name.chars().any(char::is_control) {
-        return Err(AppError::InvalidArgument(
-            "el nombre debe tener entre 1 y 64 caracteres".into(),
-        ));
+        return Err(Msg::NameLength.into());
     }
     let kg = keygen()?;
     let usable = |c: &KeyCheck| match c.status {
-        KeyStatus::Missing => Err(AppError::InvalidArgument("el archivo no existe".into())),
-        KeyStatus::NotAKey => Err(AppError::InvalidArgument(
-            "no es una llave privada de OpenSSH".into(),
-        )),
+        KeyStatus::Missing => Err(AppError::from(Msg::PathMissing)),
+        KeyStatus::NotAKey => Err(Msg::NotAKey.into()),
         _ => Ok(()),
     };
     let c = keys::check(&kg, &src);
@@ -211,19 +215,17 @@ pub fn key_register(
     if !import {
         if !c.perms_ok {
             // Antes de pedir el chmod: que sea una llave (sin tocar el original).
-            let status = keys::probe(&kg, &src, &root.0).map_err(|_| {
-                AppError::InvalidArgument("no es una llave privada de OpenSSH".into())
-            })?;
+            let status =
+                keys::probe(&kg, &src, &root.0).map_err(|_| AppError::from(Msg::NotAKey))?;
             usable(&KeyCheck {
                 status,
                 ..c.clone()
             })?;
             if !fix_perms {
-                return Err(AppError::NeedsConfirmation(format!(
-                    "{}: permisos {:04o}, OpenSSH exige 0600",
-                    src.display(),
-                    c.mode
-                )));
+                return Err(AppError::NeedsConfirmation(vec![Msg::KeyPerms {
+                    path: src.display().to_string(),
+                    mode: format!("{:04o}", c.mode),
+                }]));
             }
             keys::fix_perms(&src).map_err(io_err)?;
             usable(&keys::check(&kg, &src))?;
@@ -233,7 +235,12 @@ pub fn key_register(
         return Ok(k);
     }
 
-    let copy = keys::copy_private(&src, &root.0).map_err(io_err)?;
+    let copy = keys::copy_private(&src, &root.0).map_err(|e| match e.kind() {
+        std::io::ErrorKind::FileTooLarge => {
+            AppError::from(Msg::FileTooLarge { path: path.clone() })
+        }
+        _ => io_err(e),
+    })?;
     let res = usable(&keys::check(&kg, &copy))
         .and_then(|()| Ok(keys::insert(&db.conn(), name, &copy, true)?));
     if res.is_err() {
@@ -259,7 +266,7 @@ pub fn key_delete(db: State<'_, Db>, root: State<'_, KeysRoot>, id: u32) -> AppR
 /// Alias de `~/.ssh/config` que aún no son servidores, para importarlos.
 #[tauri::command]
 pub fn server_ssh_aliases(db: State<'_, Db>) -> AppResult<Vec<String>> {
-    let home = std::env::home_dir().ok_or_else(|| AppError::Internal("sin HOME".into()))?;
+    let home = std::env::home_dir().ok_or_else(|| AppError::internal("sin HOME"))?;
     let used: Vec<String> = store::list(&db.conn())?
         .into_iter()
         .filter_map(|s| match s.data.target {

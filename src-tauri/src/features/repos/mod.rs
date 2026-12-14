@@ -10,7 +10,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Manager, State};
 
 use crate::core::db::Db;
-use crate::core::error::{AppError, AppResult};
+use crate::core::error::{AppError, AppResult, Msg};
 use crate::core::process::{ProcessManager, run_limited};
 use crate::features::terminal::{self, env, session::Sink, session::Terminals};
 use git::{Git, GitError, RepoStatus, SyncOp};
@@ -19,24 +19,27 @@ use store::Repo;
 impl From<GitError> for AppError {
     fn from(e: GitError) -> Self {
         match e {
-            GitError::NotARepo => AppError::InvalidArgument(e.to_string()),
-            e => AppError::Internal(e.to_string()),
+            GitError::NotARepo => Msg::NotARepo.into(),
+            GitError::NoBinary => AppError::Internal(Msg::BinaryMissing { name: "git".into() }),
+            GitError::Timeout => AppError::Internal(Msg::GitTimeout),
+            GitError::Failed(text) if text.is_empty() => AppError::Internal(Msg::GitFailed),
+            GitError::Failed(text) => AppError::Internal(Msg::Raw { text }),
+            GitError::Io(e) => AppError::internal(e),
         }
     }
 }
 
 /// Ruta absoluta de una carpeta existente, recibida del frontend.
 fn local_dir(p: &str) -> AppResult<PathBuf> {
-    let bad = |m: &str| Err(AppError::InvalidArgument(m.into()));
     if p.len() > 4096 || p.chars().any(char::is_control) {
-        return bad("ruta inválida");
+        return Err(Msg::PathInvalid.into());
     }
     let p = expand_home(p, std::env::home_dir().as_deref());
     if !p.is_absolute() {
-        return bad("la ruta debe ser absoluta");
+        return Err(Msg::PathNotAbsolute.into());
     }
     if !p.is_dir() {
-        return bad("la carpeta no existe");
+        return Err(Msg::FolderMissing.into());
     }
     Ok(p)
 }
@@ -58,7 +61,7 @@ async fn blocking<T: Send + 'static>(
 ) -> AppResult<T> {
     tauri::async_runtime::spawn_blocking(move || f(&app))
         .await
-        .map_err(|e| AppError::Internal(e.to_string()))?
+        .map_err(AppError::internal)?
 }
 
 fn repo_path(app: &AppHandle, id: u32) -> AppResult<PathBuf> {
@@ -78,7 +81,7 @@ pub async fn repo_add(app: AppHandle, path: String) -> AppResult<Repo> {
         let top = Git::find()?.toplevel(&local_dir(&path)?)?;
         let name = top.file_name().map(|n| n.to_string_lossy().into_owned());
         let (Some(name), Some(top)) = (name, top.to_str()) else {
-            return Err(AppError::InvalidArgument("ruta no UTF-8".into()));
+            return Err(Msg::PathNotUtf8.into());
         };
         let r = store::add(&app.state::<Db>().conn(), &name, top)?;
         tracing::info!(id = r.id, "repositorio registrado");
@@ -145,7 +148,7 @@ pub async fn repo_open_editor(app: AppHandle, id: u32) -> AppResult<()> {
         let out = run_limited(&mut c, Duration::from_secs(10), 0).map_err(GitError::Io)?;
         match out.status {
             Some(s) if s.success() => Ok(()),
-            _ => Err(AppError::Internal("no se pudo abrir VS Code".into())),
+            _ => Err(AppError::Internal(Msg::VscodeFailed)),
         }
     })
     .await
@@ -165,7 +168,7 @@ pub fn repo_open_terminal(
     let size = terminal::size(cols, rows)?;
     let dir = repo_path(&app, id)?;
     if !dir.is_dir() {
-        return Err(AppError::InvalidArgument("la carpeta ya no existe".into()));
+        return Err(Msg::FolderMissing.into());
     }
     let mut cmd = terminal::pty_command(env::login_shell());
     cmd.arg("-l");

@@ -3,6 +3,8 @@
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
+
+use crate::core::error::Msg;
 use std::fs::{self, DirBuilder, OpenOptions};
 use std::io::{self, Read};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
@@ -136,9 +138,7 @@ pub fn copy_private(src: &Path, root: &Path) -> io::Result<PathBuf> {
         .take(MAX_KEY + 1)
         .read_to_end(&mut data)?;
     if data.len() as u64 > MAX_KEY {
-        return Err(io::Error::other(
-            "el archivo es demasiado grande para ser una llave",
-        ));
+        return Err(io::ErrorKind::FileTooLarge.into());
     }
     let stem: String = src
         .file_stem()
@@ -214,7 +214,7 @@ pub fn get(c: &Connection, id: u32) -> Result<Key, StoreError> {
 
 /// `path` ya validada por el llamador (absoluta).
 pub fn insert(c: &Connection, name: &str, path: &Path, imported: bool) -> Result<Key, StoreError> {
-    let path = path.to_str().ok_or(StoreError::Invalid("ruta no UTF-8"))?;
+    let path = path.to_str().ok_or(StoreError::Invalid(Msg::PathNotUtf8))?;
     c.execute(
         "INSERT INTO keys (name, path, imported) VALUES (?1, ?2, ?3)",
         params![name, path, imported],

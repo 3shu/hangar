@@ -121,10 +121,7 @@ fn failure(stderr: &[u8]) -> String {
         .filter(|l| !l.is_empty() && !l.starts_with("hint:"))
         .take(3)
         .collect();
-    match lines.is_empty() {
-        true => "git falló sin mensaje".into(),
-        false => redact(&lines.join(" ")),
-    }
+    redact(&lines.join(" ")) // vacío: git no explicó nada
 }
 
 pub struct Git(PathBuf);
@@ -267,7 +264,7 @@ u UU N... 100644 100644 100644 100644 aaa bbb ccc conflicto.rs
             failure(err),
             "fatal: Not possible to fast-forward, aborting."
         );
-        assert_eq!(failure(b""), "git falló sin mensaje");
+        assert_eq!(failure(b""), "");
     }
 
     #[test]

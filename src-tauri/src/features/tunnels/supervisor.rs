@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use super::ssh::{backoff, detail, fatal, port_free};
+use crate::core::error::Msg;
 use crate::core::process::ProcessManager;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -20,8 +21,8 @@ pub enum TunnelState {
     Stopped,
     Starting,
     Active,
-    Retrying { attempt: u32, error: String },
-    Failed { error: String },
+    Retrying { attempt: u32, error: Msg },
+    Failed { error: Msg },
 }
 
 impl TunnelState {
@@ -182,7 +183,7 @@ fn supervise(
     let mut attempt = 0u32;
     loop {
         if local_port.is_some_and(|p| !port_free(p)) {
-            return states.set(id, failed("puerto ocupado"));
+            return states.set(id, failed(Msg::PortInUse));
         }
         if attempt == 0 {
             states.set(id, TunnelState::Starting);
@@ -193,7 +194,10 @@ fn supervise(
             .stderr(Stdio::piped());
         let (pid, _, stderr) = match pm.spawn("tunnel", cmd) {
             Ok(r) => r,
-            Err(e) => return states.set(id, failed(&e.to_string())),
+            Err(e) => {
+                let text = e.to_string();
+                return states.set(id, failed(Msg::Internal { text }));
+            }
         };
         let log = Arc::new(Mutex::new(Log::default()));
         // El lector avisa al terminar soltando `done`; no se le hace join.
@@ -249,14 +253,14 @@ fn supervise(
         }
         let err = Vec::from(std::mem::take(&mut lock(&log).lines)).join("\n");
         if fatal(&err) {
-            return states.set(id, failed(&detail(&err)));
+            return states.set(id, failed(Msg::raw(detail(&err))));
         }
         attempt += 1;
         states.set(
             id,
             TunnelState::Retrying {
                 attempt,
-                error: detail(&err),
+                error: Msg::raw(detail(&err)),
             },
         );
         if cut_within(rx, backoff(attempt)) {
@@ -265,10 +269,8 @@ fn supervise(
     }
 }
 
-fn failed(error: &str) -> TunnelState {
-    TunnelState::Failed {
-        error: error.to_owned(),
-    }
+fn failed(error: Msg) -> TunnelState {
+    TunnelState::Failed { error }
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -341,7 +343,7 @@ mod tests {
             sh("echo 'Permission denied (publickey).' >&2; exit 255"),
         );
         let failed = TunnelState::Failed {
-            error: "Permission denied (publickey).".into(),
+            error: Msg::raw("Permission denied (publickey)."),
         };
         wait_state(&t, 1, |s| *s == failed);
         std::thread::sleep(Duration::from_millis(1500));
@@ -357,7 +359,7 @@ mod tests {
             s,
             TunnelState::Retrying {
                 attempt: 1,
-                error: "Connection refused".into()
+                error: Msg::raw("Connection refused")
             }
         );
         wait_state(&t, 1, |s| {
@@ -392,7 +394,7 @@ mod tests {
             s,
             TunnelState::Retrying {
                 attempt: 1,
-                error: String::new()
+                error: Msg::raw("")
             }
         );
         t.stop(1);
@@ -410,7 +412,7 @@ mod tests {
             Command::new("/usr/bin/true")
         });
         let failed = TunnelState::Failed {
-            error: "puerto ocupado".into(),
+            error: Msg::PortInUse,
         };
         wait_state(&t, 1, |s| *s == failed);
         assert!(!called.load(Ordering::SeqCst));

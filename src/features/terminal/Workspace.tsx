@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import "@xterm/xterm/css/xterm.css";
 import { commands, events, type Environment } from "../../bindings";
 import { EnvBadge } from "../servers/ServerPanel";
-import { t } from "../../i18n";
+import { errorText, t } from "../../i18n";
 import { OPEN_REPO, OPEN_SSH, type OpenRepoDetail, type OpenSshDetail } from "./openSsh";
 import { TermSession } from "./session";
 
@@ -52,7 +52,7 @@ export function TerminalWorkspace() {
         add(await opener(hostRef.current), label, env);
         setError(null);
       } catch (e) {
-        setError(String(e instanceof Object && "message" in e ? e.message : e));
+        setError(errorText(e));
       }
     },
     [add],

@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { commands, type AppError, type Repo, type RepoStatus_Serialize, type SyncOp } from "../../bindings";
-import { t } from "../../i18n";
+import { commands, type Repo, type RepoStatus_Serialize, type SyncOp } from "../../bindings";
+import { errorText, t } from "../../i18n";
 import { requestRepoTerminal } from "../terminal/openSsh";
 import { describeStatus } from "./format";
 
-const message = (e: unknown) => (e as Partial<AppError>)?.message ?? String(e);
 const OPS: SyncOp[] = ["fetch", "pull", "push"];
 
 /** Repositorios Git (ADR-011): registro, escaneo, estado, fetch/pull/push y accesos. */
@@ -22,7 +21,7 @@ export function RepoPanel() {
     try {
       setRepos(await commands.repoList());
     } catch (e) {
-      setNotice(t.error(message(e)));
+      setNotice(t.error(errorText(e)));
     }
   }, []);
 
@@ -37,7 +36,7 @@ export function RepoPanel() {
     try {
       await f();
     } catch (e) {
-      setNotice(t.error(message(e)));
+      setNotice(t.error(errorText(e)));
     } finally {
       setBusy(false);
     }

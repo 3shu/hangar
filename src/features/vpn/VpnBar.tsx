@@ -1,14 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { commands, events, tauriEvents, type AppError, type VpnStatus } from "../../bindings";
-import { t } from "../../i18n";
+import { describeMsg, errorText, t } from "../../i18n";
 
 // `mi-vpn-1734000000000` → `mi-vpn`.
 const label = (id: string) => id.replace(/-\d+$/, "");
 
-function message(e: unknown): string {
-  const err = e as Partial<AppError>;
-  return err?.message ?? String(e);
-}
 
 export function VpnBar() {
   const [status, setStatus] = useState<VpnStatus | null>(null);
@@ -55,8 +51,8 @@ export function VpnBar() {
         setCredsFile(r.credentialsFile ? { id: r.id, path: r.credentialsFile } : null);
       } catch (e) {
         const err = e as Partial<AppError>;
-        if (err.kind === "NeedsConfirmation") setConfirm({ path: p, detail: err.message ?? "" });
-        else setNotice(t.error(message(e)));
+        if (err.kind === "NeedsConfirmation") setConfirm({ path: p, detail: errorText(e) });
+        else setNotice(t.error(errorText(e)));
       }
     },
     [refresh],
@@ -92,7 +88,7 @@ export function VpnBar() {
       setCredsFile(null);
       checkSaved();
     } catch (e) {
-      setNotice(t.error(message(e)));
+      setNotice(t.error(errorText(e)));
     }
   };
 
@@ -102,7 +98,7 @@ export function VpnBar() {
       await commands.vpnDelete(selected);
       await refresh();
     } catch (e) {
-      setNotice(t.error(message(e)));
+      setNotice(t.error(errorText(e)));
     }
   };
 
@@ -110,7 +106,7 @@ export function VpnBar() {
     try {
       await commands.vpnForgetCredentials(selected);
     } catch (e) {
-      setNotice(t.error(message(e)));
+      setNotice(t.error(errorText(e)));
     }
     checkSaved();
   };
@@ -120,7 +116,7 @@ export function VpnBar() {
     try {
       await commands.vpnConnect(selected, user || null, pass || null, otp || null, remember && !!pass);
     } catch (e) {
-      setNotice(t.error(message(e)));
+      setNotice(t.error(errorText(e)));
     }
     // Contraseña y código no se conservan en la interfaz.
     setPass("");
@@ -130,7 +126,7 @@ export function VpnBar() {
 
   return (
     <div className="vpn-bar">
-      <span className={`vpn-state ${state}`} title={status?.detail ?? ""}>
+      <span className={`vpn-state ${state}`} title={status?.detail ? describeMsg(status.detail) : ""}>
         {t.vpnState[state]}
         {status?.profile && !idle ? ` · ${label(status.profile)}` : ""}
       </span>
@@ -210,7 +206,7 @@ export function VpnBar() {
         <input placeholder={t.vpnImportPlaceholder} value={path} onChange={(e) => setPath(e.target.value)} />
         <button type="submit">{t.vpnImport}</button>
       </form>
-      {status?.state === "error" && status.detail && <span className="error">{status.detail}</span>}
+      {status?.state === "error" && status.detail && <span className="error">{describeMsg(status.detail)}</span>}
       {notice && <span className="notice">{notice}</span>}
       {credsFile && (
         <span className="notice">
@@ -219,7 +215,7 @@ export function VpnBar() {
       )}
       {confirm && (
         <span className="notice">
-          {t.vpnScripts(confirm.detail)}{" "}
+          {confirm.detail}{" "}
           <button onClick={() => doImport(confirm.path, true)}>{t.vpnImportAnyway}</button>
           <button onClick={() => setConfirm(null)}>{t.cancel}</button>
         </span>

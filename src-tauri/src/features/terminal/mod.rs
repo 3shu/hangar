@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tauri_specta::Event;
 
-use crate::core::error::{AppError, AppResult};
+use crate::core::error::{AppError, AppResult, Msg};
 use crate::core::process::ProcessManager;
 use session::{Sink, TerminalError, Terminals};
 
@@ -19,7 +19,12 @@ const WRITE_MAX: usize = 1024 * 1024;
 
 impl From<TerminalError> for AppError {
     fn from(e: TerminalError) -> Self {
-        AppError::Internal(e.to_string())
+        AppError::Internal(match e {
+            TerminalError::NotFound(_) => Msg::SessionMissing,
+            TerminalError::Exited(_) => Msg::SessionExited,
+            TerminalError::InputFull(_) => Msg::InputFull,
+            e => return AppError::internal(e),
+        })
     }
 }
 
@@ -31,7 +36,7 @@ pub struct TerminalExited {
 
 pub(crate) fn size(cols: u16, rows: u16) -> AppResult<PtySize> {
     if !(1..=1000).contains(&cols) || !(1..=1000).contains(&rows) {
-        return Err(AppError::InvalidArgument(format!("tamaño {cols}x{rows}")));
+        return Err(AppError::internal(format!("tamaño {cols}x{rows}")));
     }
     Ok(PtySize {
         rows,
@@ -83,7 +88,7 @@ pub fn terminal_open(
 #[tauri::command]
 pub fn terminal_write(terms: State<'_, Terminals>, id: u32, data: String) -> AppResult<()> {
     if data.len() > WRITE_MAX {
-        return Err(AppError::InvalidArgument(format!("{} bytes", data.len())));
+        return Err(AppError::internal(format!("{} bytes", data.len())));
     }
     Ok(terms.write(id, data.into_bytes())?)
 }
@@ -118,6 +123,6 @@ pub async fn terminal_close(app: AppHandle, id: u32) -> AppResult<()> {
             .close(id, &app.state::<ProcessManager>())
     })
     .await
-    .map_err(|e| AppError::Internal(e.to_string()))??;
+    .map_err(AppError::internal)??;
     Ok(())
 }

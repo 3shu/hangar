@@ -13,7 +13,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::core::binaries;
 use crate::core::db::Db;
-use crate::core::error::{AppError, AppResult};
+use crate::core::error::{AppError, AppResult, Msg};
 use crate::features::servers::{self, ssh_config::SshConfigError, store::Environment};
 use crate::features::terminal;
 use rsync::{Direction, Progress, RsyncError};
@@ -22,7 +22,13 @@ use store::{Transfer, TransferInput, TransferStatus};
 
 impl From<RsyncError> for AppError {
     fn from(e: RsyncError) -> Self {
-        AppError::InvalidArgument(e.to_string())
+        AppError::InvalidArgument(match e {
+            RsyncError::Unsupported => Msg::RsyncUnsupported,
+            RsyncError::LocalNotAbsolute => Msg::PathNotAbsolute,
+            RsyncError::RemoteEmpty => Msg::RemoteEmpty,
+            RsyncError::Quote(_) => Msg::Quote,
+            RsyncError::BadPath(_) => Msg::PathInvalid,
+        })
     }
 }
 
@@ -40,7 +46,7 @@ pub struct TransferFinished {
     pub status: TransferStatus,
     #[specta(type = u32)] // `number` en TS: exacto hasta 2^53
     pub bytes: u64,
-    pub error: Option<String>,
+    pub error: Option<Msg>,
 }
 
 #[tauri::command]
@@ -62,18 +68,19 @@ pub fn transfer_start(
     check_local(&input)?;
     let mut why = Vec::new();
     if server.data.environment == Environment::Production {
-        why.push(format!(
-            "transferencia en Production ({})",
-            server.data.name
-        ));
+        why.push(Msg::ProductionTransfer {
+            server: server.data.name.clone(),
+        });
     }
     if input.direction == Direction::Download
         && let Some(p) = overwrites(Path::new(&input.local_path), &input.remote_path)
     {
-        why.push(format!("sobrescribe {}", p.display()));
+        why.push(Msg::Overwrites {
+            path: p.display().to_string(),
+        });
     }
     if !why.is_empty() && !confirmed {
-        return Err(AppError::NeedsConfirmation(why.join("; ")));
+        return Err(AppError::NeedsConfirmation(why));
     }
     let rsync = binaries::resolve("rsync", &[]).ok_or(RsyncError::Unsupported)?;
     rsync::check_version(&binaries::version(&rsync).unwrap_or_default())?;
@@ -100,8 +107,16 @@ pub fn transfer_start(
         move |outcome, bytes| done(&b, id, outcome, bytes),
     );
     if let Err(e) = started {
-        done(&app, id, Outcome::Failed(e.to_string()), 0);
-        return Err(AppError::Internal(e.to_string()));
+        let err = AppError::internal(&e);
+        done(
+            &app,
+            id,
+            Outcome::Failed(Msg::Internal {
+                text: e.to_string(),
+            }),
+            0,
+        );
+        return Err(err);
     }
     tracing::info!(id, server = input.server_id, direction = ?input.direction, "transferencia iniciada");
     Ok(t)
@@ -112,7 +127,7 @@ pub fn transfer_start(
 pub async fn transfer_cancel(app: AppHandle, id: u32) -> AppResult<bool> {
     tauri::async_runtime::spawn_blocking(move || app.state::<Transfers>().cancel(id))
         .await
-        .map_err(|e| AppError::Internal(e.to_string()))
+        .map_err(AppError::internal)
 }
 
 /// Errores claros antes de lanzar: origen local que no existe o carpeta de destino
@@ -126,12 +141,11 @@ fn check_local(t: &TransferInput) -> Result<(), AppError> {
         Direction::Upload => p.exists(),
         Direction::Download => p.parent().is_some_and(Path::is_dir),
     };
-    ok.then_some(()).ok_or_else(|| {
-        AppError::InvalidArgument(match t.direction {
-            Direction::Upload => "el origen local no existe".into(),
-            Direction::Download => "la carpeta local de destino no existe".into(),
-        })
-    })
+    match (ok, t.direction) {
+        (true, _) => Ok(()),
+        (false, Direction::Upload) => Err(Msg::PathMissing.into()),
+        (false, Direction::Download) => Err(Msg::FolderMissing.into()),
+    }
 }
 
 /// Destino local efectivo de una descarga (semántica de rsync): si `local` es una
@@ -165,7 +179,7 @@ fn done(app: &AppHandle, id: u32, outcome: Outcome, bytes: u64) {
         Outcome::Failed(e) => (TransferStatus::Failed, Some(e)),
     };
     if let Some(db) = app.try_state::<Db>()
-        && let Err(e) = store::finish(&db.conn(), id, status, bytes, error.as_deref())
+        && let Err(e) = store::finish(&db.conn(), id, status, bytes, error.as_ref())
     {
         tracing::warn!(id, error = %e, "no se pudo guardar el final de la transferencia");
     }
@@ -348,7 +362,7 @@ mod tests {
         );
         let (o, _) = rx.recv_timeout(Duration::from_secs(30)).unwrap();
         assert!(
-            matches!(&o, Outcome::Failed(m) if m.contains("no-existe")),
+            matches!(&o, Outcome::Failed(Msg::Raw { text }) if text.contains("no-existe")),
             "{o:?}"
         );
         let _ = fs::remove_dir_all(&dir);

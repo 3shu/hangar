@@ -11,6 +11,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use super::rsync::{Progress, parse_progress};
+use crate::core::error::Msg;
 use crate::core::process::{ProcessError, ProcessManager};
 use crate::features::servers::reach::{Reach, classify};
 use crate::features::tunnels::ssh::detail;
@@ -18,7 +19,7 @@ use crate::features::tunnels::ssh::detail;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     Completed,
-    Failed(String),
+    Failed(Msg),
     Canceled,
 }
 
@@ -180,20 +181,18 @@ fn watch(
 /// Mensaje para el usuario: los fallos de SSH conocidos, explicados; si no, la
 /// primera línea `rsync: ` (la causa; las siguientes son consecuencias, como
 /// `code 23` o `Broken pipe`) y, sin ninguna, la última de stderr (ssh).
-pub fn message(stderr: &str) -> String {
+pub fn message(stderr: &str) -> Msg {
     match classify(false, stderr) {
-        Reach::HostKeyUnknown => {
-            "host desconocido: conéctate una vez desde una terminal para aceptar su huella".into()
-        }
-        Reach::HostKeyChanged => {
-            "la huella del servidor cambió: posible suplantación, revisa known_hosts".into()
-        }
-        Reach::AuthFailed => "autenticación fallida: revisa la llave o el agente SSH".into(),
-        _ if stderr.trim().is_empty() => "rsync terminó con error".into(),
-        _ => stderr
-            .lines()
-            .find(|l| l.starts_with("rsync: "))
-            .map_or_else(|| detail(stderr), detail),
+        Reach::HostKeyUnknown => Msg::HostKeyUnknown,
+        Reach::HostKeyChanged => Msg::HostKeyChanged,
+        Reach::AuthFailed => Msg::AuthFailed,
+        _ if stderr.trim().is_empty() => Msg::RsyncFailed,
+        _ => Msg::raw(
+            stderr
+                .lines()
+                .find(|l| l.starts_with("rsync: "))
+                .map_or_else(|| detail(stderr), detail),
+        ),
     }
 }
 
@@ -285,7 +284,7 @@ mod tests {
             "echo 'Host key verification failed.' >&2; exit 255",
             None,
         );
-        assert!(matches!(o, Outcome::Failed(m) if m.starts_with("host desconocido")));
+        assert_eq!(o, Outcome::Failed(Msg::HostKeyUnknown));
         let (o, ..) = run(
             &t,
             2,
@@ -294,15 +293,17 @@ mod tests {
         );
         assert_eq!(
             o,
-            Outcome::Failed("rsync: change_dir \"/nope\" failed".into())
+            Outcome::Failed(Msg::raw("rsync: change_dir \"/nope\" failed"))
         );
         // stderr real (rsync 3.5.2) con un origen remoto inexistente.
         let real = "rsync: [sender] link_stat \"/home/h/x\" failed: No such file or directory (2)\n\
                     rsync error: some files/attrs were not transferred (code 23)\n\
                     rsync: [Receiver] write error: Broken pipe (32)";
-        assert!(message(real).starts_with("rsync: [sender] link_stat"));
+        assert!(
+            matches!(message(real), Msg::Raw { text } if text.starts_with("rsync: [sender] link_stat"))
+        );
         let ssh = "ssh: connect to host x port 22: Connection refused";
-        assert_eq!(message(ssh), ssh);
+        assert_eq!(message(ssh), Msg::raw(ssh));
     }
 
     #[test]

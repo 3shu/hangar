@@ -3,6 +3,8 @@
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
+use crate::core::error::Msg;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum Environment {
@@ -68,8 +70,8 @@ pub struct Server {
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
-    #[error("{0}")]
-    Invalid(&'static str),
+    #[error("{0:?}")]
+    Invalid(Msg),
     #[error("ya existe un servidor con ese nombre")]
     DuplicateName,
     #[error("no existe")]
@@ -92,43 +94,43 @@ pub fn validate(mut s: ServerInput) -> Result<ServerInput, StoreError> {
     use StoreError::Invalid;
     s.name = s.name.trim().to_owned();
     if s.name.is_empty() || s.name.chars().count() > 64 || s.name.chars().any(char::is_control) {
-        return Err(Invalid("el nombre debe tener entre 1 y 64 caracteres"));
+        return Err(Invalid(Msg::NameLength));
     }
     if let Some(v) = &s.vpn_profile {
         let ok = |c: char| c.is_ascii_alphanumeric() || "-_".contains(c);
         if v.is_empty() || v.len() > 128 || !v.chars().all(ok) {
-            return Err(Invalid("perfil VPN inválido"));
+            return Err(Invalid(Msg::VpnProfileInvalid));
         }
     }
     if s.notes.chars().count() > NOTES_MAX {
-        return Err(Invalid("las notas superan 4000 caracteres"));
+        return Err(Invalid(Msg::NotesTooLong));
     }
     match &mut s.target {
         Target::Alias { alias } => {
             *alias = alias.trim().to_owned();
             let bad = |c: char| c.is_whitespace() || c.is_control() || "*?!,".contains(c);
             if !arg_ok(alias, 255) || alias.chars().any(bad) {
-                return Err(Invalid("alias inválido: sin espacios ni comodines"));
+                return Err(Invalid(Msg::AliasInvalid));
             }
         }
         Target::Host { host, port, user } => {
             *host = host.trim().to_owned();
             if !host_ok(host) {
-                return Err(Invalid("host inválido: nombre DNS, IPv4 o IPv6"));
+                return Err(Invalid(Msg::HostInvalid));
             }
             if *port == Some(0) {
-                return Err(Invalid("el puerto debe estar entre 1 y 65535"));
+                return Err(Invalid(Msg::PortRange));
             }
             if let Some(u) = user {
                 *u = u.trim().to_owned();
                 let ok = |c: char| c.is_ascii_alphanumeric() || "._@-".contains(c);
                 if !arg_ok(u, 64) || !u.chars().all(ok) {
-                    return Err(Invalid("usuario inválido"));
+                    return Err(Invalid(Msg::UserInvalid));
                 }
             }
             // spec 7.6: con llave no se adivina el usuario (ec2-user, ubuntu…).
             if user.is_none() && s.key_id.is_some() {
-                return Err(Invalid("el usuario es obligatorio con una llave"));
+                return Err(Invalid(Msg::UserRequiredWithKey));
             }
         }
     }
@@ -190,7 +192,7 @@ fn map_unique(e: rusqlite::Error) -> StoreError {
     use rusqlite::ffi::{SQLITE_CONSTRAINT_FOREIGNKEY, SQLITE_CONSTRAINT_UNIQUE};
     match constraint(&e) {
         Some(SQLITE_CONSTRAINT_UNIQUE) => StoreError::DuplicateName,
-        Some(SQLITE_CONSTRAINT_FOREIGNKEY) => StoreError::Invalid("la llave no existe"),
+        Some(SQLITE_CONSTRAINT_FOREIGNKEY) => StoreError::Invalid(Msg::KeyMissing),
         _ => e.into(),
     }
 }
@@ -274,7 +276,7 @@ pub fn delete(c: &Connection, id: u32) -> Result<(), StoreError> {
             // ON DELETE RESTRICT llega como SQLITE_CONSTRAINT_TRIGGER; la única
             // restricción al borrar un servidor es la FK de tunnels.
             if e.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) {
-                StoreError::Invalid("el servidor tiene túneles; bórralos antes")
+                StoreError::Invalid(Msg::ServerHasTunnels)
             } else {
                 e.into()
             }
@@ -369,12 +371,7 @@ mod tests {
         .unwrap();
         let r = delete(&c, s.id);
         assert!(
-            matches!(
-                r,
-                Err(StoreError::Invalid(
-                    "el servidor tiene túneles; bórralos antes"
-                ))
-            ),
+            matches!(r, Err(StoreError::Invalid(Msg::ServerHasTunnels))),
             "{r:?}"
         );
     }
