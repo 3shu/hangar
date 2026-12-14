@@ -68,6 +68,11 @@ const MIGRATIONS: &[&str] = &[
         path       TEXT NOT NULL UNIQUE,
         created_at INTEGER NOT NULL DEFAULT (unixepoch())
     ) STRICT;",
+    // 7: preferencias clave-valor (ADR-014). Nunca secretos (spec 8).
+    "CREATE TABLE settings (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    ) STRICT;",
 ];
 
 #[derive(Debug, thiserror::Error)]

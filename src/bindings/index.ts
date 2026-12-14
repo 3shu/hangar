@@ -109,6 +109,14 @@ export const commands = {
 	appQuit: (options?: InvokeOptions) => __TAURI_INVOKE<void>("app_quit", undefined, options),
 	/** Abre una ventana con una sesión ssh al servidor `id`. */
 	terminalWindowOpen: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("terminal_window_open", { id }, options),
+	/** Oculta el launcher (Esc o tras ejecutar una acción). */
+	launcherHide: (options?: InvokeOptions) => __TAURI_INVOKE<void>("launcher_hide", undefined, options),
+	settingsShortcut: (options?: InvokeOptions) => __TAURI_INVOKE<ShortcutSetting_Serialize>("settings_shortcut", undefined, options),
+	/**
+	 * Cambia el atajo. Registra el nuevo antes de soltar el anterior: si falla, el
+	 * anterior sigue activo.
+	 */
+	settingsSetShortcut: (shortcut: string, options?: InvokeOptions) => __TAURI_INVOKE<ShortcutSetting_Serialize>("settings_set_shortcut", { shortcut }, options),
 };
 
 /** Events */
@@ -248,7 +256,9 @@ export type Msg =
 /**  Confirmación: la descarga sobrescribe algo local. */
 { code: "overwrites"; path: string } | { code: "hostKeyUnknown" } | { code: "hostKeyChanged" } | { code: "authFailed" } | { code: "rsyncFailed" } | { code: "transferInterrupted" } | { code: "sessionMissing" } | { code: "sessionExited" } | { code: "inputFull" } | { code: "vpnBusy" } | { code: "ovpnPathExpected" } | { code: "profileForbidden"; findings: Finding[] } | 
 /**  Confirmación: el perfil ejecuta programas (que no se ejecutarán). */
-{ code: "profileScripts"; findings: Finding[] } | { code: "profileUnsupported"; line: number; directive: string } | { code: "profileNotUtf8" } | { code: "unclosedBlock"; line: number; name: string } | { code: "strayClose"; line: number; name: string } | { code: "unclosedQuote"; line: number } | { code: "authFile" } | { code: "profileInUse" } | { code: "credentialNewline" } | { code: "vpnAwaitingAuth" } | { code: "vpnNoNetwork" } | { code: "vpnAuthCanceled" } | { code: "vpnStartFailed"; text: string } | { code: "vpnNoManagement"; text: string } | { code: "vpnMissingCode"; kind: string } | { code: "vpnMissingCredentials"; kind: string } | { code: "vpnCredentialsRejected"; kind: string };
+{ code: "profileScripts"; findings: Finding[] } | { code: "profileUnsupported"; line: number; directive: string } | { code: "profileNotUtf8" } | { code: "unclosedBlock"; line: number; name: string } | { code: "strayClose"; line: number; name: string } | { code: "unclosedQuote"; line: number } | { code: "authFile" } | { code: "profileInUse" } | { code: "credentialNewline" } | { code: "vpnAwaitingAuth" } | { code: "vpnNoNetwork" } | { code: "vpnAuthCanceled" } | { code: "vpnStartFailed"; text: string } | { code: "vpnNoManagement"; text: string } | { code: "vpnMissingCode"; kind: string } | { code: "vpnMissingCredentials"; kind: string } | { code: "vpnCredentialsRejected"; kind: string } | 
+/**  Atajo que no se puede usar: sin modificador, tecla multimedia o mal escrito. */
+{ code: "shortcutInvalid" };
 
 export type Progress = {
 	bytes: number,
@@ -353,6 +363,22 @@ export type Server_Deserialize = {
 export type Server_Serialize = {
 	id: number,
 } & ServerInput_Serialize;
+
+export type ShortcutSetting = ShortcutSetting_Serialize | ShortcutSetting_Deserialize;
+
+export type ShortcutSetting_Deserialize = {
+	/**  Texto del atajo, p. ej. `shift+super+KeyK`. */
+	shortcut?: string | null,
+	/**  `false` si el registro falló al arrancar: el atajo no funciona. */
+	registered: boolean,
+};
+
+export type ShortcutSetting_Serialize = {
+	/**  Texto del atajo, p. ej. `shift+super+KeyK`. */
+	shortcut: string | null,
+	/**  `false` si el registro falló al arrancar: el atajo no funciona. */
+	registered: boolean,
+};
 
 export type SyncOp = "fetch" | 
 /**  Solo avance rápido: nunca crea merges ni abre un editor. */

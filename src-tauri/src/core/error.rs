@@ -140,6 +140,8 @@ pub enum Msg {
     VpnCredentialsRejected {
         kind: String,
     },
+    /// Atajo que no se puede usar: sin modificador, tecla multimedia o mal escrito.
+    ShortcutInvalid,
 }
 
 impl Msg {

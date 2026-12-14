@@ -15,6 +15,7 @@ use crate::features::terminal::{self, TerminalExited, session::Terminals};
 use crate::features::transfers::{self, TransferFinished, TransferProgress, runner::Transfers};
 use crate::features::tunnels::{self, supervisor::TunnelStatus, supervisor::Tunnels};
 use crate::features::vpn::{self, service::Vpn, service::VpnStatus};
+use crate::platform::launcher::{self, Launcher};
 use crate::platform::windows::{self, TermWindows};
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -93,6 +94,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             windows::window_show_main,
             windows::app_quit,
             windows::terminal_window_open,
+            launcher::launcher_hide,
+            launcher::settings_shortcut,
+            launcher::settings_set_shortcut,
         ])
         .events(collect_events![
             TerminalExited,
@@ -122,7 +126,9 @@ pub fn run() {
         }))
         .manage(ProcessManager::default())
         .manage(Terminals::default())
+        .plugin(launcher::plugin())
         .manage(TermWindows::default())
+        .manage(Launcher::default())
         .on_window_event(windows::on_window_event)
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
@@ -151,6 +157,7 @@ pub fn run() {
             tunnels::autostart(app.handle());
             transfers::reconcile(&app.state());
             windows::create_tray(app.handle())?;
+            launcher::register_stored(app.handle());
             let pm = app.state::<ProcessManager>().inner().clone();
             app.manage(Transfers::new(pm));
             tracing::info!(version = %app.package_info().version, "Hangar iniciado");

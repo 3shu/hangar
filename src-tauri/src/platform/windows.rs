@@ -73,18 +73,23 @@ fn toggle_compact<R: Runtime>(app: &AppHandle<R>, rect: &Rect) {
     if let Ok(size) = w.outer_size() {
         let _ = w.set_position(below_icon(rect, size.width));
     }
+    show_focused(w);
+}
+
+/// Muestra la ventana y le da el foco. macOS a veces no activa la app al primer
+/// intento (sobre todo al cambiar de pantalla): sin foco no se escribe en ella ni se
+/// oculta al perderlo.
+/// ponytail: reintentos a ciegas; un NSPanel no activante si siguen fallando (ADR-013).
+pub fn show_focused<R: Runtime>(w: WebviewWindow<R>) {
     let _ = w.show();
     let _ = w.set_focus();
-    // macOS a veces no activa la app al primer intento (sobre todo al cambiar de
-    // pantalla): sin foco no se escribe en ella ni se oculta al perderlo.
-    // ponytail: reintentos a ciegas; un NSPanel no activante si siguen fallando.
     std::thread::spawn(move || {
         for _ in 0..3 {
             std::thread::sleep(std::time::Duration::from_millis(120));
             if !w.is_visible().unwrap_or(false) || w.is_focused().unwrap_or(true) {
                 return;
             }
-            tracing::info!("la ventana compacta no tomó el foco: reintento");
+            tracing::info!(window = w.label(), "la ventana no tomó el foco: reintento");
             let _ = w.set_focus();
         }
     });
@@ -111,15 +116,18 @@ pub fn create_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Ventana principal: cerrar la oculta. Compacta: perder el foco la oculta.
+/// Ventana principal: cerrar la oculta. Compacta y launcher: perder el foco las oculta.
 pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &tauri::WindowEvent) {
     match (window.label(), event) {
         (MAIN, tauri::WindowEvent::CloseRequested { api, .. }) => {
             api.prevent_close();
             let _ = window.hide();
         }
-        (COMPACT, tauri::WindowEvent::Focused(false)) => {
+        (COMPACT | super::launcher::LAUNCHER, tauri::WindowEvent::Focused(false)) => {
             let _ = window.hide();
+        }
+        (super::launcher::LAUNCHER, tauri::WindowEvent::Focused(true)) => {
+            super::launcher::opened(window.app_handle());
         }
         (label, tauri::WindowEvent::Destroyed) => {
             let app = window.app_handle();

@@ -1,6 +1,6 @@
 # ADR-014: Launcher y atajo global
 
-**Estado:** Propuesto (Fase 6, 2026-12-14).
+**Estado:** Aceptado (Fase 6, 2026-12-14).
 
 ## Contexto
 La Fase 6 pide un launcher que se abre con un atajo global (`⌘⇧K` por defecto, configurable) y que busca servidores, proyectos y acciones. Debe abrir en menos de 150 ms desde el atajo (spec 10 y 14). La spec ya fija que los atajos se guardan en la tabla `settings` de SQLite (spec 9) y que el launcher no necesita las mismas capabilities que la ventana principal (spec 8.7). La ventana compacta (ADR-013) mostró que en macOS una ventana puede aparecer sin recibir el foco.
@@ -12,8 +12,8 @@ La Fase 6 pide un launcher que se abre con un atajo global (`⌘⇧K` por defect
 4. **Resultados y lo que hacen al pulsar Enter:**
    - Servidor → abre su ventana de terminal (`terminal_window_open`, ADR-013).
    - Proyecto → lo abre en VS Code (`repo_open_editor`).
-   - Acciones → «Conectar VPN» (perfil con credenciales guardadas; si pide código, abre la ventana compacta), «Desconectar VPN», «Abrir Hangar» y «Salir».
-5. **Atajo configurable:** una migración nueva crea `settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)`, con la clave `launcher.shortcut`. Dos comandos: `settings_shortcut` lo lee, y `settings_set_shortcut` valida el texto con el parser del plugin (con al menos un modificador y sin teclas multimedia), quita el atajo anterior, registra el nuevo y solo entonces lo guarda. Si el registro falla, el anterior sigue activo. El campo para cambiarlo va en la ventana principal.
+   - Acciones → «Conectar VPN · perfil», una por cada perfil con credenciales guardadas y sin código (si el perfil pide código, el launcher no lo pide: se conecta desde la ventana compacta), «Desconectar VPN», «Abrir Hangar» y «Salir».
+5. **Atajo configurable:** una migración nueva crea `settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)`, con la clave `launcher.shortcut`. Dos comandos: `settings_shortcut` lo lee, y `settings_set_shortcut` valida el texto con el parser del plugin (con al menos un modificador y sin teclas multimedia), registra el nuevo, lo guarda y solo entonces suelta el anterior. Si algo falla, el anterior sigue activo. El campo para cambiarlo va en la ventana principal.
 6. **Capability propia** `launcher.json`, con solo `core:default`, separada de `default.json`.
 7. **Medición:** Rust registra en el log el tiempo entre el atajo y el `Focused(true)` del launcher. La validación toma la mediana de 20 aperturas con `pnpm tauri build`.
 

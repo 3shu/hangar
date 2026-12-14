@@ -1,3 +1,4 @@
+import { ShortcutSetting } from "./features/launcher/ShortcutSetting";
 import { RepoPanel } from "./features/repos/RepoPanel";
 import { ServerPanel } from "./features/servers/ServerPanel";
 import { TerminalWorkspace } from "./features/terminal/Workspace";
@@ -11,6 +12,7 @@ export default function App() {
         <div className="side">
           <ServerPanel />
           <RepoPanel />
+          <ShortcutSetting />
         </div>
         <TerminalWorkspace />
       </div>

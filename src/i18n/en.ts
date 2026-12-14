@@ -81,6 +81,7 @@ const msg: MsgTexts = {
   vpnMissingCode: ({ kind }) => `code missing (${kind})`,
   vpnMissingCredentials: ({ kind }) => `credentials missing (${kind})`,
   vpnCredentialsRejected: ({ kind }) => `credentials rejected (${kind})`,
+  shortcutInvalid: () => "invalid shortcut: use at least one modifier, e.g. Cmd+Shift+K",
 };
 
 // Fuente de las claves: es.ts se tipa contra este objeto (ADR-009).
@@ -261,6 +262,14 @@ export const en = {
   repoTerminal: "Terminal",
   repoRemove: "Remove from list",
   trayOpenApp: "Open Hangar",
+  launcherPlaceholder: "Search servers, projects and actions",
+  launcherEmpty: "No results",
+  launcherKind: { server: "Server", repo: "Project", action: "Action" },
+  launcherVpnConnect: (profile: string) => `Connect VPN · ${profile}`,
+  launcherVpnDisconnect: "Disconnect VPN",
+  shortcutLabel: "Launcher shortcut",
+  shortcutSave: "Save",
+  shortcutNotRegistered: "The shortcut could not be registered: change it",
   trayQuit: "Quit",
   trayNoServers: "No servers",
   trayNeedsCredentials: "Save credentials in Hangar to connect from here",
