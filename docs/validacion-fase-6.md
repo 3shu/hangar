@@ -25,3 +25,18 @@ Hangar, `b` como "otra persona"):
 | Fecha | Resultado | Notas |
 |-------|-----------|-------|
 | 2026-12-14 | OK | Recorrido completo. El escaneo necesitó aceptar `~` (6011ac3). |
+
+## Barra de menú (ADR-013)
+
+Recorrido manual con `pnpm tauri dev`, con el monitor de la Mac y dos externos:
+
+1. El icono abre y oculta la ventana compacta; un clic fuera la oculta, en las tres pantallas.
+2. Conectar y desconectar la VPN desde la ventana compacta, con credenciales guardadas y código.
+3. Un servidor se abre en su propia ventana con ssh, sin la ventana principal.
+4. Al cerrar esa ventana, `pgrep -fl ssh` ya no muestra su sesión (el túnel sigue, como debe).
+5. Cerrar la ventana principal no corta `top`; el Dock la vuelve a mostrar; ⌘Q y «Salir» no dejan ningún ssh.
+6. Lanzar el binario por segunda vez solo muestra la ventana de la instancia viva.
+
+| Fecha | Resultado | Notas |
+|-------|-----------|-------|
+| 2026-12-14 | OK | En monitores secundarios la ventana a veces no tomaba el foco y no se ocultaba; ahora se reintenta (37cbec0). |

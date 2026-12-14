@@ -574,7 +574,7 @@ Flujo completo:
 ### Fase 6. Repositorios, Menu Bar y Launcher (3-4 semanas) 🟡 en curso
 
 - [x] Registro y escaneo de repositorios, estado, fetch/pull/push, abrir en VS Code y terminal (ADR-011, `docs/validacion-fase-6.md`).
-- [ ] Tray, ventana compacta, política de activación de macOS (aplicación de barra de menú) y plugin de instancia única.
+- [x] Tray, ventana compacta, política de activación de macOS (aplicación de barra de menú) y plugin de instancia única (ADR-013, `docs/validacion-fase-6.md`).
 - [ ] Atajo global (`⌘ + Shift + K`, configurable) y ventana de launcher precalentada.
 - [ ] Búsqueda de servidores, proyectos y acciones.
 
