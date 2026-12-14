@@ -575,8 +575,8 @@ Flujo completo:
 
 - [x] Registro y escaneo de repositorios, estado, fetch/pull/push, abrir en VS Code y terminal (ADR-011, `docs/validacion-fase-6.md`).
 - [x] Tray, ventana compacta, política de activación de macOS (aplicación de barra de menú) y plugin de instancia única (ADR-013, `docs/validacion-fase-6.md`).
-- [ ] Atajo global (`⌘ + Shift + K`, configurable) y ventana de launcher precalentada.
-- [ ] Búsqueda de servidores, proyectos y acciones.
+- [x] Atajo global (`⌘ + Shift + K`, configurable) y ventana de launcher precalentada (ADR-014, `docs/validacion-fase-6.md`).
+- [x] Búsqueda de servidores, proyectos y acciones (ADR-014).
 
 **Puerta:** el launcher cumple el presupuesto de apertura; el menú permite conectar la VPN y abrir una sesión sin abrir el dashboard.
 

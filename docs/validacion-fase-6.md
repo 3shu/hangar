@@ -40,3 +40,20 @@ Recorrido manual con `pnpm tauri dev`, con el monitor de la Mac y dos externos:
 | Fecha | Resultado | Notas |
 |-------|-----------|-------|
 | 2026-12-14 | OK | En monitores secundarios la ventana a veces no tomaba el foco y no se ocultaba; ahora se reintenta (37cbec0). |
+
+## Launcher (ADR-014)
+
+Recorrido manual con `pnpm tauri dev`:
+
+1. ⌘⇧K abre el launcher con el cursor en la búsqueda, en la pantalla del ratón y desde cualquier app. Esc, un clic fuera o el atajo otra vez lo ocultan.
+2. Un servidor se abre en su ventana de terminal; un repo, en VS Code; las acciones de VPN, Abrir Hangar y Salir funcionan. La búsqueda ignora mayúsculas y acentos.
+3. Cambiar el atajo a `Alt+Space` funciona sin reiniciar. `K` sola da error y el anterior sigue activo. El atajo se conserva tras reiniciar.
+
+Tiempo entre el atajo y el foco (log `launcher abierto`, en dev):
+
+| Fecha | Mediana | Peor | Notas |
+|-------|---------|------|-------|
+| 2026-12-14 | ~137 ms | 145 ms | Reintento de foco cada 120 ms: casi siempre hacía falta. |
+| 2026-12-14 | ~7 ms | 57 ms | Reintento cada 15 ms. |
+
+Pendiente para la puerta: repetir la medición con `pnpm tauri build` (20 aperturas).

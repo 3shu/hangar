@@ -79,13 +79,15 @@ fn toggle_compact<R: Runtime>(app: &AppHandle<R>, rect: &Rect) {
 /// Muestra la ventana y le da el foco. macOS a veces no activa la app al primer
 /// intento (sobre todo al cambiar de pantalla): sin foco no se escribe en ella ni se
 /// oculta al perderlo.
-/// ponytail: reintentos a ciegas; un NSPanel no activante si siguen fallando (ADR-013).
+/// Con otra app al frente, el primer intento casi siempre falla porque la app aún no
+/// está activa; uno a los 15 ms ya funciona (medido con el launcher, ADR-014).
+/// ponytail: reintentos por tiempo; un NSPanel no activante si siguen fallando (ADR-013).
 pub fn show_focused<R: Runtime>(w: WebviewWindow<R>) {
     let _ = w.show();
     let _ = w.set_focus();
     std::thread::spawn(move || {
-        for _ in 0..3 {
-            std::thread::sleep(std::time::Duration::from_millis(120));
+        for _ in 0..20 {
+            std::thread::sleep(std::time::Duration::from_millis(15));
             if !w.is_visible().unwrap_or(false) || w.is_focused().unwrap_or(true) {
                 return;
             }
