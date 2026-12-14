@@ -14,6 +14,7 @@ import {
 import { t } from "../../i18n";
 import { emptyForm, fromServer, toInput, type Form } from "./form";
 import { KeyPanel } from "./KeyPanel";
+import { TransferSection } from "../transfers/TransferSection";
 import { TunnelSection } from "../tunnels/TunnelSection";
 import { vpnPolicy } from "../vpn/policy";
 
@@ -449,6 +450,7 @@ export function ServerPanel() {
         </form>
       )}
       {editing?.id != null && <TunnelSection serverId={editing.id} />}
+      {editing?.id != null && <TransferSection serverId={editing.id} />}
       {notice && <p className="notice">{notice}</p>}
       <KeyPanel keys={keys} onChange={refresh} />
     </aside>

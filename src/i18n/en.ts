@@ -1,4 +1,4 @@
-import type { Environment, VpnState } from "../bindings";
+import type { Environment, TransferStatus, VpnState } from "../bindings";
 
 // Fuente de las claves: es.ts se tipa contra este objeto (ADR-009).
 export const en = {
@@ -141,6 +141,27 @@ export const en = {
     retrying: (n: number) => `Retrying (attempt ${n})`,
     failed: "Failed",
   },
+  transfers: "Transfers",
+  transferAdd: "New transfer",
+  transferNone: "No transfers",
+  transferDirectionLabel: "Direction",
+  transferDirection: {
+    upload: "Upload (this Mac → server)",
+    download: "Download (server → this Mac)",
+  },
+  transferLocal: "Local path (absolute)",
+  transferRemote: "Remote path",
+  transferSlashHint: "A trailing / on the source copies the folder's contents, not the folder. Nothing is deleted at the destination.",
+  transferStart: "Transfer",
+  transferCancel: "Cancel",
+  transferConfirm: "Confirm and transfer",
+  transferConfirmHint: (detail: string) => `Confirmation required: ${detail}`,
+  transferStatus: {
+    running: "In progress",
+    completed: "Completed",
+    failed: "Failed",
+    canceled: "Canceled",
+  } as Record<TransferStatus, string>,
 };
 
 export type Messages = typeof en;
