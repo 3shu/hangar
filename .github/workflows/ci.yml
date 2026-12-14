@@ -12,7 +12,9 @@ concurrency:
 
 jobs:
   check:
-    runs-on: macos-latest
+    # ponytail: pool Intel; el arm64 (macos-latest) se queda sin capacidad y GitHub
+    # cancela el job a los 15 min sin pasos. Volver a arm64 cuando se normalice.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
