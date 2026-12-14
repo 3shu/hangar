@@ -142,11 +142,34 @@ pub enum Msg {
     },
     /// Atajo que no se puede usar: sin modificador, tecla multimedia o mal escrito.
     ShortcutInvalid,
+    /// Retención de la actividad fuera de 1 a 3650 días.
+    RetentionRange,
 }
 
 impl Msg {
+    /// Salida de otra herramienta, ya redactada (ADR-015).
     pub fn raw(text: impl Into<String>) -> Self {
-        Self::Raw { text: text.into() }
+        Self::Raw { text: text.into() }.redacted()
+    }
+
+    /// Copia con el texto libre redactado y cortado a 500 caracteres, para guardarla
+    /// (SQLite) o mostrarla. Las demás variantes solo llevan rutas y nombres.
+    pub fn redacted(self) -> Self {
+        fn clean(t: String) -> String {
+            let t = crate::core::redact::redact(&t).into_owned();
+            match t.char_indices().nth(500) {
+                Some((i, _)) => format!("{}…", &t[..i]),
+                None => t,
+            }
+        }
+        match self {
+            Self::Raw { text } => Self::Raw { text: clean(text) },
+            Self::Internal { text } => Self::Internal { text: clean(text) },
+            Self::SshConfigFailed { text } => Self::SshConfigFailed { text: clean(text) },
+            Self::VpnStartFailed { text } => Self::VpnStartFailed { text: clean(text) },
+            Self::VpnNoManagement { text } => Self::VpnNoManagement { text: clean(text) },
+            m => m,
+        }
     }
 }
 

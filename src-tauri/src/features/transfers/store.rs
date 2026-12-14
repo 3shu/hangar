@@ -141,7 +141,7 @@ pub fn finish(
     bytes: u64,
     error: Option<&Msg>,
 ) -> Result<(), StoreError> {
-    let error = error.map(|m| serde_json::to_string(m).unwrap_or_default());
+    let error = error.map(|m| serde_json::to_string(&m.clone().redacted()).unwrap_or_default());
     c.execute(
         "UPDATE transfers SET status = ?2, bytes = ?3, error = ?4, finished_at = unixepoch()
          WHERE id = ?1",

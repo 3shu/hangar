@@ -9,6 +9,7 @@ use tauri_specta::{Builder, collect_commands, collect_events};
 pub use crate::core::error::{AppError, AppResult};
 use crate::core::locale::UiLanguage;
 use crate::core::process::ProcessManager;
+use crate::features::activity;
 use crate::features::repos;
 use crate::features::servers;
 use crate::features::terminal::{self, TerminalExited, session::Terminals};
@@ -97,6 +98,10 @@ fn specta_builder() -> Builder<tauri::Wry> {
             launcher::launcher_hide,
             launcher::settings_shortcut,
             launcher::settings_set_shortcut,
+            activity::activity_list,
+            activity::activity_clear,
+            activity::activity_retention,
+            activity::activity_set_retention,
         ])
         .events(collect_events![
             TerminalExited,
@@ -139,7 +144,9 @@ pub fn run() {
             app.manage(crate::core::db::Db::open(&data)?);
             app.manage(servers::KeysRoot(data.join("keys")));
             let handle = app.handle().clone();
+            let vpn_log = activity::VpnLog::default();
             let vpn = Vpn::new(data.join("vpn"), data.join("vpn-run"), move |s| {
+                vpn_log.observe(&handle, &s);
                 if let Err(e) = tauri_specta::Event::emit(&s, &handle) {
                     tracing::warn!(error = %e, "no se pudo emitir el estado de la VPN");
                 }
@@ -150,6 +157,17 @@ pub fn run() {
             let handle = app.handle().clone();
             let pm = app.state::<ProcessManager>().inner().clone();
             app.manage(Tunnels::new(pm, move |s| {
+                if let Some((action, status, detail)) = activity::tunnel_event(&s.state) {
+                    let entity = Some(activity::Entity::Tunnel(s.id));
+                    activity::record_app(
+                        &handle,
+                        activity::Module::Tunnel,
+                        action,
+                        status,
+                        entity,
+                        detail,
+                    );
+                }
                 if let Err(e) = tauri_specta::Event::emit(&s, &handle) {
                     tracing::warn!(error = %e, "no se pudo emitir el estado del túnel");
                 }
@@ -160,6 +178,7 @@ pub fn run() {
             launcher::register_stored(app.handle());
             let pm = app.state::<ProcessManager>().inner().clone();
             app.manage(Transfers::new(pm));
+            activity::start_pruning(app.handle().clone());
             tracing::info!(version = %app.package_info().version, "Hangar iniciado");
             Ok(())
         })

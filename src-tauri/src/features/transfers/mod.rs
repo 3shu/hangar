@@ -14,6 +14,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::core::binaries;
 use crate::core::db::Db;
 use crate::core::error::{AppError, AppResult, Msg};
+use crate::features::activity::{self as act, Action, Entity, Module, Status};
 use crate::features::servers::{self, ssh_config::SshConfigError, store::Environment};
 use crate::features::terminal;
 use rsync::{Direction, Progress, RsyncError};
@@ -178,6 +179,19 @@ fn done(app: &AppHandle, id: u32, outcome: Outcome, bytes: u64) {
         Outcome::Canceled => (TransferStatus::Canceled, None),
         Outcome::Failed(e) => (TransferStatus::Failed, Some(e)),
     };
+    let (action, st) = match status {
+        TransferStatus::Completed => (Action::Completed, Status::Ok),
+        TransferStatus::Canceled => (Action::Canceled, Status::Info),
+        _ => (Action::Failed, Status::Error),
+    };
+    act::record_app(
+        app,
+        Module::Transfer,
+        action,
+        st,
+        Some(Entity::Transfer(id)),
+        error.clone(),
+    );
     if let Some(db) = app.try_state::<Db>()
         && let Err(e) = store::finish(&db.conn(), id, status, bytes, error.as_ref())
     {

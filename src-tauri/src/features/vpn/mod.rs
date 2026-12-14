@@ -3,6 +3,8 @@ pub mod management;
 pub mod profile;
 pub mod service;
 
+use crate::core::db::Db;
+use crate::features::activity::{self as act, Action, Entity, Module, Status};
 use std::path::PathBuf;
 
 use tauri::State;
@@ -84,6 +86,7 @@ pub struct ImportResult {
 /// repetirla con `allowScripts` (los scripts igualmente no se ejecutan: ADR-001).
 #[tauri::command]
 pub fn vpn_import(
+    db: State<'_, Db>,
     vpn: State<'_, Vpn>,
     path: String,
     allow_scripts: bool,
@@ -99,6 +102,14 @@ pub fn vpn_import(
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     tracing::info!(id, scripts = imp.findings.len(), "perfil VPN importado");
+    act::record(
+        &db,
+        Module::Vpn,
+        Action::Imported,
+        Status::Ok,
+        Some(Entity::Name(id.clone())),
+        None,
+    );
     Ok(ImportResult {
         id,
         credentials_file: imp.credentials_file.map(|p| p.display().to_string()),
@@ -163,6 +174,15 @@ pub fn vpn_forget_credentials(vpn: State<'_, Vpn>, id: String) -> AppResult<()> 
 
 /// Borra la copia importada del perfil y sus credenciales en Keychain.
 #[tauri::command]
-pub fn vpn_delete(vpn: State<'_, Vpn>, id: String) -> AppResult<()> {
-    Ok(vpn.delete_profile(&id)?)
+pub fn vpn_delete(db: State<'_, Db>, vpn: State<'_, Vpn>, id: String) -> AppResult<()> {
+    vpn.delete_profile(&id)?;
+    act::record(
+        &db,
+        Module::Vpn,
+        Action::Deleted,
+        Status::Info,
+        Some(Entity::Name(id)),
+        None,
+    );
+    Ok(())
 }

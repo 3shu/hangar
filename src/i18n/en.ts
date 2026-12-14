@@ -1,4 +1,4 @@
-import type { Environment, Finding, Msg, SyncOp, TransferStatus, VpnState } from "../bindings";
+import type { Action, Environment, Finding, Module, Msg, SyncOp, TransferStatus, VpnState } from "../bindings";
 
 // Mensajes del backend (ADR-012). El tipo obliga a traducir cada código de `Msg`.
 export type MsgTexts = { [K in Msg["code"]]: (m: Extract<Msg, { code: K }>) => string };
@@ -82,6 +82,7 @@ const msg: MsgTexts = {
   vpnMissingCredentials: ({ kind }) => `credentials missing (${kind})`,
   vpnCredentialsRejected: ({ kind }) => `credentials rejected (${kind})`,
   shortcutInvalid: () => "invalid shortcut: use at least one modifier, e.g. Cmd+Shift+K",
+  retentionRange: () => "retention must be 1 to 3650 days",
 };
 
 // Fuente de las claves: es.ts se tipa contra este objeto (ADR-009).
@@ -273,6 +274,41 @@ export const en = {
   trayQuit: "Quit",
   trayNoServers: "No servers",
   trayNeedsCredentials: "Save credentials in Hangar to connect from here",
+  activity: "Activity",
+  activityRefresh: "Refresh",
+  activityClear: "Clear history",
+  activityFilter: "Filter by module",
+  activityAll: "All",
+  activityNone: "No activity",
+  activityRetention: "Keep (days)",
+  activityModule: {
+    vpn: "VPN",
+    ssh: "SSH",
+    tunnel: "Tunnel",
+    transfer: "Transfer",
+    git: "Git",
+    server: "Inventory",
+  } satisfies Record<Module, string>,
+  activityAction: {
+    connected: "connected",
+    disconnected: "disconnected",
+    failed: "failed",
+    reconnecting: "reconnecting",
+    imported: "imported",
+    deleted: "deleted",
+    sessionOpened: "session opened",
+    connectivity: "connectivity check",
+    up: "up",
+    down: "stopped",
+    completed: "completed",
+    canceled: "canceled",
+    fetch: "fetch",
+    pull: "pull",
+    push: "push",
+    created: "created",
+    keyRegistered: "key registered",
+    keyDeleted: "key removed",
+  } satisfies Record<Action, string>,
   msg,
 };
 

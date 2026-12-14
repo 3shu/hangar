@@ -73,6 +73,19 @@ const MIGRATIONS: &[&str] = &[
         key   TEXT PRIMARY KEY,
         value TEXT NOT NULL
     ) STRICT;",
+    // 8: Activity Center (ADR-015). `entity` es el nombre en ese momento; `detail`,
+    // un `Msg` en JSON ya redactado.
+    "CREATE TABLE activity_logs (
+        id     INTEGER PRIMARY KEY,
+        at     INTEGER NOT NULL DEFAULT (unixepoch()),
+        module TEXT NOT NULL
+               CHECK (module IN ('vpn', 'ssh', 'tunnel', 'transfer', 'git', 'server')),
+        action TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('ok', 'error', 'info')),
+        entity TEXT,
+        detail TEXT
+    ) STRICT;
+    CREATE INDEX activity_logs_at ON activity_logs(at);",
 ];
 
 #[derive(Debug, thiserror::Error)]

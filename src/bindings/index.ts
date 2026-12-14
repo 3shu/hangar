@@ -117,6 +117,11 @@ export const commands = {
 	 * anterior sigue activo.
 	 */
 	settingsSetShortcut: (shortcut: string, options?: InvokeOptions) => __TAURI_INVOKE<ShortcutSetting_Serialize>("settings_set_shortcut", { shortcut }, options),
+	activityList: (module: Module | null, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Activity_Serialize[]>("activity_list", { module, limit }, options),
+	activityClear: (options?: InvokeOptions) => __TAURI_INVOKE<null>("activity_clear", undefined, options),
+	activityRetention: (options?: InvokeOptions) => __TAURI_INVOKE<number>("activity_retention", undefined, options),
+	/** Guarda la retención (1 a 3650 días) y limpia en el acto. */
+	activitySetRetention: (days: number, options?: InvokeOptions) => __TAURI_INVOKE<number>("activity_set_retention", { days }, options),
 };
 
 /** Events */
@@ -165,6 +170,32 @@ export const tauriEvents = {
 };
 
 /* Types */
+export type Action = "connected" | "disconnected" | "failed" | "reconnecting" | "imported" | "deleted" | "sessionOpened" | "connectivity" | "up" | "down" | "completed" | "canceled" | "fetch" | "pull" | "push" | "created" | "keyRegistered" | "keyDeleted";
+
+export type Activity = Activity_Serialize | Activity_Deserialize;
+
+export type Activity_Deserialize = {
+	id: number,
+	/**  Segundos Unix. */
+	at: number,
+	module: Module,
+	action: Action,
+	status: Status,
+	entity?: string | null,
+	detail?: Msg | null,
+};
+
+export type Activity_Serialize = {
+	id: number,
+	/**  Segundos Unix. */
+	at: number,
+	module: Module,
+	action: Action,
+	status: Status,
+	entity: string | null,
+	detail: Msg | null,
+};
+
 /**  Error común serializable hacia el frontend. */
 export type AppError = { kind: "Internal"; message: Msg } | { kind: "InvalidArgument"; message: Msg } | 
 /**  La operación necesita que el usuario confirme algo; repetirla con confirmación. */
@@ -240,6 +271,8 @@ export type KeyStatus = "ok" |
 /**  Permisos amplios: `ssh-keygen` la rechazaría; se comprueba tras corregirlos. */
 "unchecked";
 
+export type Module = "vpn" | "ssh" | "tunnel" | "transfer" | "git" | "server";
+
 /**
  *  Texto para el usuario como código y datos; el frontend lo traduce (ADR-012).
  *  Una variante nueva necesita sus entradas en `src/i18n/en.ts` y `es.ts`.
@@ -258,7 +291,9 @@ export type Msg =
 /**  Confirmación: el perfil ejecuta programas (que no se ejecutarán). */
 { code: "profileScripts"; findings: Finding[] } | { code: "profileUnsupported"; line: number; directive: string } | { code: "profileNotUtf8" } | { code: "unclosedBlock"; line: number; name: string } | { code: "strayClose"; line: number; name: string } | { code: "unclosedQuote"; line: number } | { code: "authFile" } | { code: "profileInUse" } | { code: "credentialNewline" } | { code: "vpnAwaitingAuth" } | { code: "vpnNoNetwork" } | { code: "vpnAuthCanceled" } | { code: "vpnStartFailed"; text: string } | { code: "vpnNoManagement"; text: string } | { code: "vpnMissingCode"; kind: string } | { code: "vpnMissingCredentials"; kind: string } | { code: "vpnCredentialsRejected"; kind: string } | 
 /**  Atajo que no se puede usar: sin modificador, tecla multimedia o mal escrito. */
-{ code: "shortcutInvalid" };
+{ code: "shortcutInvalid" } | 
+/**  Retención de la actividad fuera de 1 a 3650 días. */
+{ code: "retentionRange" };
 
 export type Progress = {
 	bytes: number,
@@ -379,6 +414,8 @@ export type ShortcutSetting_Serialize = {
 	/**  `false` si el registro falló al arrancar: el atajo no funciona. */
 	registered: boolean,
 };
+
+export type Status = "ok" | "error" | "info";
 
 export type SyncOp = "fetch" | 
 /**  Solo avance rápido: nunca crea merges ni abre un editor. */
