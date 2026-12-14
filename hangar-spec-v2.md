@@ -547,13 +547,13 @@ Estado: `[x]` hecho, `[ ]` pendiente. Se actualiza en cada PR.
 
 - [x] **Puerta:** abrir una sesión SSH real contra el contenedor `sshd` y un servidor real, respetando `known_hosts`, con estado correcto tras suspender el equipo.
 
-### Fase 4. Túneles y transferencias (3 semanas)
+### Fase 4. Túneles y transferencias (3 semanas) ✅
 
 - [x] Túneles `-L`/`-R`/`-D` con ProcessManager.
 - [x] rsync upload/download, progreso, cancelación, historial.
 - [x] Validación de rutas y destinos (caracteres de control, longitud, confirmación si una descarga sobrescribe).
 
-**Puerta:** transferencia con progreso y cancelación limpia; túnel a una base de datos funcionando; ninguna pérdida de procesos.
+- [x] **Puerta:** transferencia con progreso y cancelación limpia; túnel a una base de datos funcionando; ninguna pérdida de procesos.
 
 ### Fase 5. Validación del vertical slice (1-2 semanas)
 
