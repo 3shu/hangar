@@ -31,14 +31,24 @@ fn local_dir(p: &str) -> AppResult<PathBuf> {
     if p.len() > 4096 || p.chars().any(char::is_control) {
         return bad("ruta inválida");
     }
-    let p = Path::new(p);
+    let p = expand_home(p, std::env::home_dir().as_deref());
     if !p.is_absolute() {
         return bad("la ruta debe ser absoluta");
     }
     if !p.is_dir() {
         return bad("la carpeta no existe");
     }
-    Ok(p.to_path_buf())
+    Ok(p)
+}
+
+/// `~` y `~/…` → carpeta personal. `~otro` no se expande.
+fn expand_home(p: &str, home: Option<&Path>) -> PathBuf {
+    match (p.strip_prefix('~'), home) {
+        (Some(rest), Some(h)) if rest.is_empty() || rest.starts_with('/') => {
+            h.join(rest.trim_start_matches('/'))
+        }
+        _ => PathBuf::from(p),
+    }
 }
 
 /// git puede tardar: fuera del hilo de IPC.
@@ -161,4 +171,22 @@ pub fn repo_open_terminal(
     cmd.arg("-l");
     cmd.cwd(dir);
     Ok(terms.open(&pm, cmd, size, output, terminal::notify_exit(app))?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expande_la_carpeta_personal() {
+        let h = Some(Path::new("/Users/yo"));
+        assert_eq!(expand_home("~", h), PathBuf::from("/Users/yo"));
+        assert_eq!(
+            expand_home("~/Documents/apps/", h),
+            PathBuf::from("/Users/yo/Documents/apps/")
+        );
+        assert_eq!(expand_home("~otro/x", h), PathBuf::from("~otro/x"));
+        assert_eq!(expand_home("/abs/~/x", h), PathBuf::from("/abs/~/x"));
+        assert_eq!(expand_home("~/x", None), PathBuf::from("~/x"));
+    }
 }
