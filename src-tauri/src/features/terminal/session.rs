@@ -476,7 +476,8 @@ mod tests {
         let id = t
             .open(
                 &pm,
-                sh("i=0; while [ $i -lt 300000 ]; do echo 123456789; i=$((i+1)); done; echo FIN; sleep 60"),
+                // `yes | head`: un bucle de shell tarda >5 s en un runner de CI cargado.
+                sh("yes 123456789 | head -n 300000; echo FIN; sleep 60"),
                 SIZE,
                 ch,
                 |_| {},
@@ -518,7 +519,8 @@ mod tests {
         let pid = || -> Option<i32> {
             rec.text()
                 .split("PID=")
-                .find_map(|s| s.split(' ').next()?.parse().ok())
+                // Exigir el ` .` final: un fragmento a medias (`PID=12`) daría otro pid.
+                .find_map(|s| s.split_once(' ')?.0.parse().ok())
         };
         wait_until("pid del trabajo", || pid().is_some());
         let pid = pid().unwrap();
