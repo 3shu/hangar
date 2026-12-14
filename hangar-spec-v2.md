@@ -555,7 +555,7 @@ Estado: `[x]` hecho, `[ ]` pendiente. Se actualiza en cada PR.
 
 - [x] **Puerta:** transferencia con progreso y cancelación limpia; túnel a una base de datos funcionando; ninguna pérdida de procesos.
 
-### Fase 5. Validación del vertical slice (1-2 semanas)
+### Fase 5. Validación del vertical slice (1-2 semanas) 🟡 en curso
 
 Flujo completo:
 
@@ -566,9 +566,12 @@ Flujo completo:
 5.  Subir un archivo.
 6.  Cerrar todo y verificar que no queda ningún proceso.
 
+- [x] Prueba automatizada de los pasos 1 y 3 a 6 (`vertical_slice_contenedor`, ver `docs/validacion-fase-5.md`).
+- [ ] Recorrido manual con la VPN real (paso 2 y flujo completo en la app).
+
 **Puerta:** el flujo pasa de forma repetible, con pruebas automatizadas donde sea posible.
 
-### Fase 6. Repositorios, Menu Bar y Launcher (3-4 semanas) 🟡 en curso
+### Fase 6. Repositorios, Menu Bar y Launcher (3-4 semanas)
 
 - [ ] Registro y escaneo de repositorios, estado, fetch/pull/push, abrir en VS Code y terminal.
 - [ ] Tray, ventana compacta, política de activación de macOS (aplicación de barra de menú) y plugin de instancia única.
