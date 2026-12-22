@@ -53,4 +53,4 @@ Manual con `pnpm tauri dev`:
 
 | Fecha | Resultado | Notas |
 |-------|-----------|-------|
-| 2026-12-22 | OK (uso general) | Revisión del usuario, sin fallos. Falta comprobar el rechazo del paso 3. |
+| 2026-12-22 | OK | Revisión del usuario, sin fallos. Paso 3: `config_import not allowed on window "term-13-1"`; en `main` sí se ejecuta. |
