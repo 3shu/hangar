@@ -36,3 +36,21 @@ Manual con `pnpm tauri dev`:
 | Fecha | Resultado | Notas |
 |-------|-----------|-------|
 | 2026-12-14 | OK | La lista no se recargaba tras importar (19c9bdb). |
+
+## Capabilities por ventana y sesiones ligadas a su ventana (ADR-017)
+
+Automatizada: `pnpm test` (cada ventana solo usa comandos concedidos) y
+`cd src-tauri && cargo test --lib` (`build.rs` coincide con `collect_commands!`;
+`otra_ventana_no_puede_usar_la_sesion` y
+`destruir_una_ventana_cierra_todas_sus_sesiones_y_solo_esas`).
+
+Manual con `pnpm tauri dev`:
+
+1. La ventana principal, la compacta, el launcher y una ventana de terminal funcionan como antes.
+2. Con dos ventanas de terminal, cada una responde a lo suyo; cerrar una no afecta a la otra.
+3. En el inspector de una ventana `term-*` (no en la terminal),
+   `window.__TAURI_INTERNALS__.invoke('config_import', {path: '/tmp/x.json'})` se rechaza por el ACL.
+
+| Fecha | Resultado | Notas |
+|-------|-----------|-------|
+| 2026-12-22 | OK (uso general) | Revisión del usuario, sin fallos. Falta comprobar el rechazo del paso 3. |
