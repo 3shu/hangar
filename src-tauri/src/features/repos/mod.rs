@@ -180,8 +180,10 @@ pub async fn repo_open_editor(app: AppHandle, id: u32) -> AppResult<()> {
 
 /// Shell de login en la carpeta del repo.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn repo_open_terminal(
     app: AppHandle,
+    window: tauri::Window,
     pm: State<'_, ProcessManager>,
     terms: State<'_, Terminals>,
     id: u32,
@@ -197,7 +199,14 @@ pub fn repo_open_terminal(
     let mut cmd = terminal::pty_command(env::login_shell());
     cmd.arg("-l");
     cmd.cwd(dir);
-    Ok(terms.open(&pm, cmd, size, output, terminal::notify_exit(app))?)
+    Ok(terms.open(
+        window.label(),
+        &pm,
+        cmd,
+        size,
+        output,
+        terminal::notify_exit(app),
+    )?)
 }
 
 #[cfg(test)]

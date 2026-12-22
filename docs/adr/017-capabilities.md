@@ -47,4 +47,4 @@ La Fase 7 pide endurecer las capacidades de Tauri (spec 13), y CLAUDE.md fija «
 ## Consecuencias
 - Cambia las capabilities y el `build.rs`: requiere revisión humana.
 - Cada comando nuevo necesita tres cambios: `collect_commands!`, la lista de `build.rs` y la capability de su ventana. Las pruebas avisan si falta alguno.
-- Queda pendiente un punto conocido: los comandos de terminal aceptan cualquier id de sesión, así que una ventana `term-*` podría escribir en la terminal de otra. Para corregirlo, la sesión debería quedar ligada a la ventana que la abrió. Se anota para las pruebas de integración de esta misma tarea.
+- El ACL no distingue sesiones: con él solo, una ventana `term-*` podía escribir en la terminal de otra. Por eso cada sesión guarda la etiqueta de la ventana que la abrió, y escribir, redimensionar, confirmar, reconectar o cerrar desde otra ventana responde «la sesión no existe». Al destruirse una ventana `term-*` se cierran todas sus sesiones, también las locales y las de repos.

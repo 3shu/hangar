@@ -1,7 +1,5 @@
 //! Bandeja, ventana compacta y ventanas de terminal (ADR-013).
 
-use std::collections::HashMap;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -19,29 +17,6 @@ use crate::features::terminal::session::Terminals;
 pub const MAIN: &str = "main";
 pub const COMPACT: &str = "compact";
 const TERM_PREFIX: &str = "term-";
-
-/// Sesión PTY de cada ventana de terminal: se cierra con la ventana.
-#[derive(Default)]
-pub struct TermWindows(Mutex<HashMap<String, u32>>);
-
-impl TermWindows {
-    /// Liga `term` a la ventana si es una ventana de terminal.
-    pub fn bind(&self, window: &str, term: u32) {
-        if window.starts_with(TERM_PREFIX) {
-            self.0
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .insert(window.to_owned(), term);
-        }
-    }
-
-    fn take(&self, window: &str) -> Option<u32> {
-        self.0
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(window)
-    }
-}
 
 pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
     if let Some(w) = app.get_webview_window(MAIN) {
@@ -131,15 +106,10 @@ pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &tauri::Win
         (super::launcher::LAUNCHER, tauri::WindowEvent::Focused(true)) => {
             super::launcher::opened(window.app_handle());
         }
-        (label, tauri::WindowEvent::Destroyed) => {
+        (label, tauri::WindowEvent::Destroyed) if label.starts_with(TERM_PREFIX) => {
             let app = window.app_handle();
-            if let Some(term) = app.state::<TermWindows>().take(label)
-                && let Err(e) = app
-                    .state::<Terminals>()
-                    .close(term, &app.state::<ProcessManager>())
-            {
-                tracing::warn!(error = %e, term, "no se pudo cerrar la terminal de la ventana");
-            }
+            app.state::<Terminals>()
+                .close_owned(label, &app.state::<ProcessManager>());
         }
         _ => {}
     }
@@ -189,15 +159,5 @@ mod tests {
             size: Size::Physical(PhysicalSize::new(40, 48)),
         };
         assert_eq!(below_icon(&rect, 320), PhysicalPosition::new(860, 48));
-    }
-
-    #[test]
-    fn solo_liga_ventanas_de_terminal() {
-        let w = TermWindows::default();
-        w.bind("main", 1);
-        w.bind("term-3-1", 2);
-        assert_eq!(w.take("main"), None);
-        assert_eq!(w.take("term-3-1"), Some(2));
-        assert_eq!(w.take("term-3-1"), None);
     }
 }

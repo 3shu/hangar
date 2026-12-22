@@ -17,7 +17,7 @@ use crate::features::transfers::{self, TransferFinished, TransferProgress, runne
 use crate::features::tunnels::{self, supervisor::TunnelStatus, supervisor::Tunnels};
 use crate::features::vpn::{self, service::Vpn, service::VpnStatus};
 use crate::platform::launcher::{self, Launcher};
-use crate::platform::windows::{self, TermWindows};
+use crate::platform::windows;
 
 /// Idioma de la interfaz según las preferencias del sistema (ADR-009).
 #[tauri::command]
@@ -117,7 +117,6 @@ pub fn run() {
         .manage(ProcessManager::default())
         .manage(Terminals::default())
         .plugin(launcher::plugin())
-        .manage(TermWindows::default())
         .manage(Launcher::default())
         .on_window_event(windows::on_window_event)
         .invoke_handler(builder.invoke_handler())

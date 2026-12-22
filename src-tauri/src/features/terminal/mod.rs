@@ -73,6 +73,7 @@ pub fn notify_exit(app: AppHandle) -> impl FnOnce(u32) + Send + 'static {
 #[tauri::command]
 pub fn terminal_open(
     app: AppHandle,
+    window: tauri::Window,
     pm: State<'_, ProcessManager>,
     terms: State<'_, Terminals>,
     cols: u16,
@@ -82,45 +83,61 @@ pub fn terminal_open(
     let size = size(cols, rows)?;
     let mut cmd = pty_command(env::login_shell());
     cmd.arg("-l");
-    Ok(terms.open(&pm, cmd, size, output, notify_exit(app))?)
+    Ok(terms.open(window.label(), &pm, cmd, size, output, notify_exit(app))?)
 }
 
 #[tauri::command]
-pub fn terminal_write(terms: State<'_, Terminals>, id: u32, data: String) -> AppResult<()> {
+pub fn terminal_write(
+    window: tauri::Window,
+    terms: State<'_, Terminals>,
+    id: u32,
+    data: String,
+) -> AppResult<()> {
     if data.len() > WRITE_MAX {
         return Err(AppError::internal(format!("{} bytes", data.len())));
     }
-    Ok(terms.write(id, data.into_bytes())?)
+    Ok(terms.write(window.label(), id, data.into_bytes())?)
 }
 
 #[tauri::command]
 pub fn terminal_resize(
+    window: tauri::Window,
     terms: State<'_, Terminals>,
     id: u32,
     cols: u16,
     rows: u16,
 ) -> AppResult<()> {
-    Ok(terms.resize(id, size(cols, rows)?)?)
+    Ok(terms.resize(window.label(), id, size(cols, rows)?)?)
 }
 
 /// Bytes ya pintados por xterm.js (callback de `write`), para el control de flujo.
 #[tauri::command]
-pub fn terminal_ack(terms: State<'_, Terminals>, id: u32, bytes: u32) -> AppResult<()> {
-    Ok(terms.ack(id, bytes as usize)?)
+pub fn terminal_ack(
+    window: tauri::Window,
+    terms: State<'_, Terminals>,
+    id: u32,
+    bytes: u32,
+) -> AppResult<()> {
+    Ok(terms.ack(window.label(), id, bytes as usize)?)
 }
 
 /// Conecta un Channel nuevo a una sesión viva y reenvía su buffer (ADR-003).
 #[tauri::command]
-pub fn terminal_attach(terms: State<'_, Terminals>, id: u32, output: Sink) -> AppResult<()> {
-    Ok(terms.attach(id, output)?)
+pub fn terminal_attach(
+    window: tauri::Window,
+    terms: State<'_, Terminals>,
+    id: u32,
+    output: Sink,
+) -> AppResult<()> {
+    Ok(terms.attach(window.label(), id, output)?)
 }
 
 /// Termina la sesión. Asíncrono: la terminación ordenada puede tardar segundos.
 #[tauri::command]
-pub async fn terminal_close(app: AppHandle, id: u32) -> AppResult<()> {
+pub async fn terminal_close(app: AppHandle, window: tauri::Window, id: u32) -> AppResult<()> {
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<Terminals>()
-            .close(id, &app.state::<ProcessManager>())
+            .close(window.label(), id, &app.state::<ProcessManager>())
     })
     .await
     .map_err(AppError::internal)??;
