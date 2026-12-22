@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { commands, type Repo, type RepoStatus_Serialize, type SyncOp } from "../../bindings";
 import { errorText, t } from "../../i18n";
 import { requestRepoTerminal } from "../terminal/openSsh";
+import { DATA_CHANGED } from "../config/ConfigSection";
 import { describeStatus } from "./format";
 
 const OPS: SyncOp[] = ["fetch", "pull", "push"];
@@ -27,6 +28,8 @@ export function RepoPanel() {
 
   useEffect(() => {
     refresh();
+    window.addEventListener(DATA_CHANGED, refresh);
+    return () => window.removeEventListener(DATA_CHANGED, refresh);
   }, [refresh]);
 
   /** Ejecuta una acción con el panel ocupado y el error como aviso. */

@@ -1420,6 +1420,7 @@ dependencies = [
  "libc",
  "objc2-foundation",
  "portable-pty",
+ "regex",
  "rusqlite",
  "security-framework",
  "serde",

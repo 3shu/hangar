@@ -1,3 +1,5 @@
+import { ActivityPanel } from "./features/activity/ActivityPanel";
+import { ConfigSection } from "./features/config/ConfigSection";
 import { ShortcutSetting } from "./features/launcher/ShortcutSetting";
 import { RepoPanel } from "./features/repos/RepoPanel";
 import { ServerPanel } from "./features/servers/ServerPanel";
@@ -12,7 +14,9 @@ export default function App() {
         <div className="side">
           <ServerPanel />
           <RepoPanel />
+          <ActivityPanel />
           <ShortcutSetting />
+          <ConfigSection />
         </div>
         <TerminalWorkspace />
       </div>

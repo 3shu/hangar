@@ -30,7 +30,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 /// Texto del usuario → atajo. Exige un modificador; sin teclas multimedia, que en
 /// macOS necesitarían permiso de Accesibilidad (ADR-014).
-fn parse(text: &str) -> Result<Shortcut, Msg> {
+pub(crate) fn parse(text: &str) -> Result<Shortcut, Msg> {
     let s = Shortcut::from_str(text.trim()).map_err(|_| Msg::ShortcutInvalid)?;
     let media = matches!(
         s.key,

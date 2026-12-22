@@ -2,13 +2,14 @@ mod core;
 mod features;
 mod platform;
 
-use serde::Serialize;
 use tauri::Manager;
 use tauri_specta::{Builder, collect_commands, collect_events};
 
 pub use crate::core::error::{AppError, AppResult};
 use crate::core::locale::UiLanguage;
 use crate::core::process::ProcessManager;
+use crate::features::activity;
+use crate::features::config;
 use crate::features::repos;
 use crate::features::servers;
 use crate::features::terminal::{self, TerminalExited, session::Terminals};
@@ -16,23 +17,7 @@ use crate::features::transfers::{self, TransferFinished, TransferProgress, runne
 use crate::features::tunnels::{self, supervisor::TunnelStatus, supervisor::Tunnels};
 use crate::features::vpn::{self, service::Vpn, service::VpnStatus};
 use crate::platform::launcher::{self, Launcher};
-use crate::platform::windows::{self, TermWindows};
-
-#[derive(Debug, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct AppInfo {
-    pub name: String,
-    pub version: String,
-}
-
-#[tauri::command]
-fn app_info(app: tauri::AppHandle) -> AppInfo {
-    let pkg = app.package_info();
-    AppInfo {
-        name: pkg.name.clone(),
-        version: pkg.version.to_string(),
-    }
-}
+use crate::platform::windows;
 
 /// Idioma de la interfaz según las preferencias del sistema (ADR-009).
 #[tauri::command]
@@ -45,7 +30,6 @@ const BINDINGS_PATH: &str = "../src/bindings/index.ts";
 fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
-            app_info,
             system_ui_language,
             terminal::terminal_open,
             terminal::terminal_write,
@@ -97,6 +81,12 @@ fn specta_builder() -> Builder<tauri::Wry> {
             launcher::launcher_hide,
             launcher::settings_shortcut,
             launcher::settings_set_shortcut,
+            activity::activity_list,
+            activity::activity_clear,
+            activity::activity_retention,
+            activity::activity_set_retention,
+            config::config_export,
+            config::config_import,
         ])
         .events(collect_events![
             TerminalExited,
@@ -127,7 +117,6 @@ pub fn run() {
         .manage(ProcessManager::default())
         .manage(Terminals::default())
         .plugin(launcher::plugin())
-        .manage(TermWindows::default())
         .manage(Launcher::default())
         .on_window_event(windows::on_window_event)
         .invoke_handler(builder.invoke_handler())
@@ -139,7 +128,9 @@ pub fn run() {
             app.manage(crate::core::db::Db::open(&data)?);
             app.manage(servers::KeysRoot(data.join("keys")));
             let handle = app.handle().clone();
+            let vpn_log = activity::VpnLog::default();
             let vpn = Vpn::new(data.join("vpn"), data.join("vpn-run"), move |s| {
+                vpn_log.observe(&handle, &s);
                 if let Err(e) = tauri_specta::Event::emit(&s, &handle) {
                     tracing::warn!(error = %e, "no se pudo emitir el estado de la VPN");
                 }
@@ -150,6 +141,17 @@ pub fn run() {
             let handle = app.handle().clone();
             let pm = app.state::<ProcessManager>().inner().clone();
             app.manage(Tunnels::new(pm, move |s| {
+                if let Some((action, status, detail)) = activity::tunnel_event(&s.state) {
+                    let entity = Some(activity::Entity::Tunnel(s.id));
+                    activity::record_app(
+                        &handle,
+                        activity::Module::Tunnel,
+                        action,
+                        status,
+                        entity,
+                        detail,
+                    );
+                }
                 if let Err(e) = tauri_specta::Event::emit(&s, &handle) {
                     tracing::warn!(error = %e, "no se pudo emitir el estado del túnel");
                 }
@@ -160,6 +162,7 @@ pub fn run() {
             launcher::register_stored(app.handle());
             let pm = app.state::<ProcessManager>().inner().clone();
             app.manage(Transfers::new(pm));
+            activity::start_pruning(app.handle().clone());
             tracing::info!(version = %app.package_info().version, "Hangar iniciado");
             Ok(())
         })
@@ -194,5 +197,28 @@ mod tests {
     #[test]
     fn export_bindings() {
         super::export_bindings(&super::specta_builder()).unwrap();
+    }
+
+    /// ADR-017: un comando fuera de la lista de `build.rs` quedaría rechazado por el
+    /// ACL en tiempo de ejecución, sin que nada fallara al compilar.
+    #[test]
+    fn manifiesto_de_comandos_sincronizado() {
+        fn between<'a>(s: &'a str, start: &str, end: &str) -> &'a str {
+            let i = s.find(start).unwrap() + start.len();
+            &s[i..i + s[i..].find(end).unwrap()]
+        }
+        let mut registered: Vec<&str> = between(include_str!("lib.rs"), "collect_commands![", "]")
+            .split(',')
+            .filter_map(|c| c.trim().rsplit("::").next().filter(|c| !c.is_empty()))
+            .collect();
+        let mut manifest: Vec<&str> = between(include_str!("../build.rs"), "&[\n", "];")
+            .split(',')
+            .map(|c| c.trim().trim_matches('"'))
+            .filter(|c| !c.is_empty())
+            .collect();
+        registered.sort_unstable();
+        manifest.sort_unstable();
+        assert!(registered.len() > 50);
+        assert_eq!(registered, manifest);
     }
 }

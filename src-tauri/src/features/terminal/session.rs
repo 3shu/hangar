@@ -2,6 +2,7 @@
 //! agrupación y control de flujo (ADR-002) y ring buffer para reconstruir la vista (ADR-003).
 //! El buffer contiene salida potencialmente sensible: solo en memoria, nunca en logs.
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, VecDeque};
 use std::io::{ErrorKind, Read, Write};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -115,6 +116,8 @@ impl Shared {
 }
 
 struct Session {
+    /// Etiqueta de la ventana que la abrió: la única que puede usarla (ADR-017).
+    owner: String,
     proc_id: u64,
     master: Box<dyn MasterPty + Send>,
     input: SyncSender<Vec<u8>>,
@@ -132,6 +135,7 @@ impl Terminals {
     /// `on_exit` se llama tras el último envío, cuando el proceso cierra el PTY.
     pub fn open(
         &self,
+        owner: &str,
         pm: &ProcessManager,
         cmd: CommandBuilder,
         size: PtySize,
@@ -180,6 +184,7 @@ impl Terminals {
         self.lock().insert(
             id,
             Session {
+                owner: owner.to_owned(),
                 proc_id,
                 master: pair.master,
                 input: in_tx,
@@ -189,21 +194,22 @@ impl Terminals {
         Ok(id)
     }
 
-    pub fn write(&self, id: u32, data: Vec<u8>) -> Result<(), TerminalError> {
-        let tx = self.with(id, |s| s.input.clone())?;
+    pub fn write(&self, owner: &str, id: u32, data: Vec<u8>) -> Result<(), TerminalError> {
+        let tx = self.with(owner, id, |s| s.input.clone())?;
         tx.try_send(data).map_err(|e| match e {
             TrySendError::Full(_) => TerminalError::InputFull(id),
             TrySendError::Disconnected(_) => TerminalError::Exited(id),
         })
     }
 
-    pub fn resize(&self, id: u32, size: PtySize) -> Result<(), TerminalError> {
-        self.with(id, |s| s.master.resize(size))?.map_err(pty_err)
+    pub fn resize(&self, owner: &str, id: u32, size: PtySize) -> Result<(), TerminalError> {
+        self.with(owner, id, |s| s.master.resize(size))?
+            .map_err(pty_err)
     }
 
     /// El frontend confirma `bytes` ya pintados por xterm.js.
-    pub fn ack(&self, id: u32, bytes: usize) -> Result<(), TerminalError> {
-        let shared = self.with(id, |s| s.shared.clone())?;
+    pub fn ack(&self, owner: &str, id: u32, bytes: usize) -> Result<(), TerminalError> {
+        let shared = self.with(owner, id, |s| s.shared.clone())?;
         let mut o = shared.lock();
         o.unacked = o.unacked.saturating_sub(bytes);
         if o.unacked < LOW_WATER {
@@ -214,8 +220,8 @@ impl Terminals {
 
     /// Conecta un Channel nuevo (webview recreado): envía la copia del buffer y,
     /// a continuación, la salida nueva.
-    pub fn attach(&self, id: u32, sink: Sink) -> Result<(), TerminalError> {
-        let shared = self.with(id, |s| s.shared.clone())?;
+    pub fn attach(&self, owner: &str, id: u32, sink: Sink) -> Result<(), TerminalError> {
+        let shared = self.with(owner, id, |s| s.shared.clone())?;
         let mut o = shared.lock();
         let mut snap: Vec<u8> = o.ring.iter().copied().collect();
         if o.truncated {
@@ -237,8 +243,11 @@ impl Terminals {
     }
 
     /// Termina la sesión y su grupo de procesos, y libera el buffer.
-    pub fn close(&self, id: u32, pm: &ProcessManager) -> Result<(), TerminalError> {
-        let s = self.lock().remove(&id).ok_or(TerminalError::NotFound(id))?;
+    pub fn close(&self, owner: &str, id: u32, pm: &ProcessManager) -> Result<(), TerminalError> {
+        let s = match self.lock().entry(id) {
+            Entry::Occupied(e) if e.get().owner == owner => e.remove(),
+            _ => return Err(TerminalError::NotFound(id)),
+        };
         {
             let mut o = s.shared.lock();
             *o = Out {
@@ -258,9 +267,31 @@ impl Terminals {
         }
     }
 
-    fn with<T>(&self, id: u32, f: impl FnOnce(&Session) -> T) -> Result<T, TerminalError> {
+    /// Cierra todas las sesiones de una ventana destruida.
+    pub fn close_owned(&self, owner: &str, pm: &ProcessManager) {
+        let ids: Vec<u32> = self
+            .lock()
+            .iter()
+            .filter(|(_, s)| s.owner == owner)
+            .map(|(&id, _)| id)
+            .collect();
+        for id in ids {
+            if let Err(e) = self.close(owner, id, pm) {
+                tracing::warn!(id, error = %e, "no se pudo cerrar la terminal de la ventana");
+            }
+        }
+    }
+
+    /// Una sesión de otra ventana se trata como inexistente.
+    fn with<T>(
+        &self,
+        owner: &str,
+        id: u32,
+        f: impl FnOnce(&Session) -> T,
+    ) -> Result<T, TerminalError> {
         self.lock()
             .get(&id)
+            .filter(|s| s.owner == owner)
             .map(f)
             .ok_or(TerminalError::NotFound(id))
     }
@@ -351,6 +382,7 @@ mod tests {
         c
     }
 
+    const W: &str = "term-1-1";
     const SIZE: PtySize = PtySize {
         rows: 24,
         cols: 80,
@@ -376,11 +408,11 @@ mod tests {
         let (pm, t) = (ProcessManager::default(), Terminals::default());
         let (ch, rec) = sink();
         let id = t
-            .open(&pm, sh("read l; echo \"got:$l\""), SIZE, ch, |_| {})
+            .open(W, &pm, sh("read l; echo \"got:$l\""), SIZE, ch, |_| {})
             .unwrap();
-        t.write(id, b"hola\n".to_vec()).unwrap();
+        t.write(W, id, b"hola\n".to_vec()).unwrap();
         wait_until("eco", || rec.text().contains("got:hola"));
-        t.close(id, &pm).unwrap();
+        t.close(W, id, &pm).unwrap();
     }
 
     #[test]
@@ -390,6 +422,7 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::channel();
         let id = t
             .open(
+                W,
                 &pm,
                 sh("for i in $(seq 1 2000); do echo $i; done"),
                 SIZE,
@@ -410,14 +443,14 @@ mod tests {
         assert!(msgs.iter().all(|&n| n <= BATCH_MAX + READ_BUF));
         assert!(msgs.len() < 20, "sin agrupar: {} mensajes", msgs.len());
         drop(msgs);
-        t.close(id, &pm).unwrap();
+        t.close(W, id, &pm).unwrap();
     }
 
     #[test]
     fn pausa_sin_confirmar_y_reanuda_con_ack() {
         let (pm, t) = (ProcessManager::default(), Terminals::default());
         let (ch, rec) = sink();
-        let id = t.open(&pm, sh("yes"), SIZE, ch, |_| {}).unwrap();
+        let id = t.open(W, &pm, sh("yes"), SIZE, ch, |_| {}).unwrap();
         wait_until("llegar al umbral", || rec.total() >= HIGH_WATER);
         std::thread::sleep(Duration::from_millis(200));
         let paused = rec.total();
@@ -425,9 +458,9 @@ mod tests {
         // Lo que ya estaba en cola (lector + agrupador) puede llegar; nada más.
         assert!(paused < HIGH_WATER + BATCH_MAX + (OUT_QUEUE + 1) * READ_BUF);
         assert_eq!(rec.total(), paused, "siguió leyendo sin confirmación");
-        t.ack(id, paused).unwrap();
+        t.ack(W, id, paused).unwrap();
         wait_until("reanudar", || rec.total() > paused);
-        t.close(id, &pm).unwrap();
+        t.close(W, id, &pm).unwrap();
     }
 
     /// Puerta de la Fase 1, lado Rust: 50 MB llegan completos y la cola sin confirmar
@@ -441,6 +474,7 @@ mod tests {
         // Sin `\n`: el PTY traduce `\n` a `\r\n` y alteraría la cuenta.
         let id = t
             .open(
+                W,
                 &pm,
                 sh(&format!("head -c {TOTAL} /dev/zero | tr '\\0' a")),
                 SIZE,
@@ -456,7 +490,7 @@ mod tests {
             assert!(Instant::now() < deadline, "timeout: {acked} bytes");
             let total = rec.total();
             peak = peak.max(total - acked);
-            t.ack(id, total - acked).unwrap();
+            t.ack(W, id, total - acked).unwrap();
             acked = total;
             std::thread::sleep(Duration::from_millis(1));
         }
@@ -465,7 +499,7 @@ mod tests {
             peak < HIGH_WATER + BATCH_MAX + (OUT_QUEUE + 1) * READ_BUF,
             "pico sin confirmar: {peak}"
         );
-        t.close(id, &pm).unwrap();
+        t.close(W, id, &pm).unwrap();
     }
 
     #[test]
@@ -475,6 +509,7 @@ mod tests {
         // ~2.9 MiB en líneas de 10 bytes; después espera para que la sesión siga viva.
         let id = t
             .open(
+                W,
                 &pm,
                 // `yes | head`: un bucle de shell tarda >5 s en un runner de CI cargado.
                 sh("yes 123456789 | head -n 300000; echo FIN; sleep 60"),
@@ -484,14 +519,14 @@ mod tests {
             )
             .unwrap();
         // Sin consumidor que confirme, el lector se pausaría: confirmar todo.
-        let shared = t.with(id, |s| s.shared.clone()).unwrap();
+        let shared = t.with(W, id, |s| s.shared.clone()).unwrap();
         wait_until("FIN en el buffer", || {
-            t.ack(id, usize::MAX).unwrap();
+            t.ack(W, id, usize::MAX).unwrap();
             let o = shared.lock();
             o.ring.iter().rev().take(64).any(|&b| b == b'F')
         });
         let (ch2, rec2) = sink();
-        t.attach(id, ch2).unwrap();
+        t.attach(W, id, ch2).unwrap();
         let got = rec2.bytes.lock().unwrap().clone();
         assert!(got.len() <= RING_MAX && got.len() > RING_MAX - 64);
         assert!(
@@ -499,7 +534,7 @@ mod tests {
             "empieza en línea completa"
         );
         assert!(String::from_utf8_lossy(&got).contains("FIN"));
-        t.close(id, &pm).unwrap();
+        t.close(W, id, &pm).unwrap();
         assert!(
             shared.lock().ring.is_empty(),
             "el buffer se libera al cerrar"
@@ -513,8 +548,9 @@ mod tests {
         // zsh interactiva con control de trabajos: el `&` va a otro grupo.
         let mut cmd = CommandBuilder::new("/bin/zsh");
         cmd.args(["-f", "-i"]);
-        let id = t.open(&pm, cmd, SIZE, ch, |_| {}).unwrap();
-        t.write(id, b"sleep 77 & echo PID=$! .\n".to_vec()).unwrap();
+        let id = t.open(W, &pm, cmd, SIZE, ch, |_| {}).unwrap();
+        t.write(W, id, b"sleep 77 & echo PID=$! .\n".to_vec())
+            .unwrap();
         // El eco de la tty trae `PID=$! .`; el número viene en la salida del echo.
         let pid = || -> Option<i32> {
             rec.text()
@@ -525,11 +561,55 @@ mod tests {
         wait_until("pid del trabajo", || pid().is_some());
         let pid = pid().unwrap();
         assert!(alive(pid));
-        t.close(id, &pm).unwrap();
+        t.close(W, id, &pm).unwrap();
         wait_until("trabajo terminado", || !alive(pid));
         assert!(matches!(
-            t.write(id, vec![]),
+            t.write(W, id, vec![]),
             Err(TerminalError::NotFound(_))
         ));
+    }
+
+    #[test]
+    fn otra_ventana_no_puede_usar_la_sesion() {
+        let (pm, t) = (ProcessManager::default(), Terminals::default());
+        let (ch, rec) = sink();
+        let id = t
+            .open(W, &pm, sh("read l; echo \"got:$l\""), SIZE, ch, |_| {})
+            .unwrap();
+        let (ch2, rec2) = sink();
+        let otra = "term-1-2";
+        for (op, r) in [
+            ("write", t.write(otra, id, b"intruso\n".to_vec())),
+            ("resize", t.resize(otra, id, SIZE)),
+            ("ack", t.ack(otra, id, 1)),
+            ("attach", t.attach(otra, id, ch2)),
+            ("close", t.close(otra, id, &pm)),
+        ] {
+            assert!(matches!(r, Err(TerminalError::NotFound(_))), "{op}: {r:?}");
+        }
+        // La sesión sigue viva y conectada a su dueña.
+        t.write(W, id, b"hola\n".to_vec()).unwrap();
+        wait_until("eco", || rec.text().contains("got:hola"));
+        assert_eq!(rec2.total(), 0);
+        t.close(W, id, &pm).unwrap();
+    }
+
+    #[test]
+    fn destruir_una_ventana_cierra_todas_sus_sesiones_y_solo_esas() {
+        let (pm, t) = (ProcessManager::default(), Terminals::default());
+        let open = |owner| {
+            t.open(owner, &pm, sh("sleep 60"), SIZE, sink().0, |_| {})
+                .unwrap()
+        };
+        let (a, b, ajena) = (open(W), open(W), open("main"));
+        t.close_owned(W, &pm);
+        for id in [a, b] {
+            assert!(matches!(
+                t.resize(W, id, SIZE),
+                Err(TerminalError::NotFound(_))
+            ));
+        }
+        t.resize("main", ajena, SIZE).unwrap();
+        t.close("main", ajena, &pm).unwrap();
     }
 }

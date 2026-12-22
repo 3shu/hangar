@@ -130,7 +130,9 @@ fn vertical_slice_contenedor() {
     let exited = Arc::new(Mutex::new(false));
     let ex = exited.clone();
     let term = terms
-        .open(&pm, cmd, size, sink, move |_| *ex.lock().unwrap() = true)
+        .open("main", &pm, cmd, size, sink, move |_| {
+            *ex.lock().unwrap() = true
+        })
         .unwrap();
     let mut seen = String::new();
     let mut wait_for = |needle: &str| {
@@ -139,7 +141,7 @@ fn vertical_slice_contenedor() {
             match rx.recv_timeout(WAIT.saturating_sub(start.elapsed())) {
                 Ok(b) => {
                     seen.push_str(&String::from_utf8_lossy(&b));
-                    terms.ack(term, b.len()).unwrap();
+                    terms.ack("main", term, b.len()).unwrap();
                 }
                 Err(_) => panic!("no apareció {needle:?}: {seen}"),
             }
@@ -147,16 +149,16 @@ fn vertical_slice_contenedor() {
         seen.clear();
     };
     wait_for("authenticity of host");
-    terms.write(term, b"yes\n".to_vec()).unwrap();
+    terms.write("main", term, b"yes\n".to_vec()).unwrap();
     wait_for("Permanently added");
     terms
-        .write(term, b"echo resultado-$((6*7))\n".to_vec())
+        .write("main", term, b"echo resultado-$((6*7))\n".to_vec())
         .unwrap();
     wait_for("resultado-42"); // el prompt lleva el id hex del contenedor
     terms
-        .write(term, b"read x; echo leido-$x\n".to_vec())
+        .write("main", term, b"read x; echo leido-$x\n".to_vec())
         .unwrap();
-    terms.write(term, b"hangar\n".to_vec()).unwrap();
+    terms.write("main", term, b"hangar\n".to_vec()).unwrap();
     wait_for("leido-hangar");
     assert_eq!(check(), Reach::Ok);
 
@@ -184,11 +186,13 @@ fn vertical_slice_contenedor() {
         .unwrap();
     let (outcome, _) = done_rx.recv_timeout(WAIT).unwrap();
     assert_eq!(outcome, Outcome::Completed);
-    terms.write(term, b"cat subido.txt\n".to_vec()).unwrap();
+    terms
+        .write("main", term, b"cat subido.txt\n".to_vec())
+        .unwrap();
     wait_for(&format!("contenido-{}", std::process::id()));
 
     // 6. Cerrar todo como al salir de la app y verificar que no queda nada.
-    terms.close(term, &pm).unwrap();
+    terms.close("main", term, &pm).unwrap();
     transfers.cancel_all();
     pm.shutdown_all();
     vpn.disconnect();

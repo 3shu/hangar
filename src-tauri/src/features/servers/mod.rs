@@ -15,6 +15,7 @@ use crate::features::terminal::{self, session::Sink, session::Terminals};
 
 use crate::core::db::Db;
 use crate::core::error::{AppError, AppResult, Msg};
+use crate::features::activity::{self as act, Action, Entity, Module, Status};
 use crate::features::vpn::service::Vpn;
 use keys::{Key, KeyCheck, KeyStatus};
 use ssh_config::{EffectiveConfig, SshConfigError};
@@ -70,6 +71,14 @@ pub fn server_create(
     check_vpn(&vpn, &input)?;
     let s = store::create(&db.conn(), input)?;
     tracing::info!(id = s.id, "servidor creado");
+    act::record(
+        &db,
+        Module::Server,
+        Action::Created,
+        Status::Ok,
+        Some(Entity::Name(s.data.name.clone())),
+        None,
+    );
     Ok(s)
 }
 
@@ -87,8 +96,17 @@ pub fn server_update(
 /// Borra el servidor del inventario. Ningún archivo del usuario se toca.
 #[tauri::command]
 pub fn server_delete(db: State<'_, Db>, id: u32) -> AppResult<()> {
+    let name = store::get(&db.conn(), id)?.data.name;
     store::delete(&db.conn(), id)?;
     tracing::info!(id, "servidor borrado");
+    act::record(
+        &db,
+        Module::Server,
+        Action::Deleted,
+        Status::Info,
+        Some(Entity::Name(name)),
+        None,
+    );
     Ok(())
 }
 
@@ -116,7 +134,6 @@ pub fn server_effective_config(db: State<'_, Db>, id: u32) -> AppResult<Effectiv
 pub fn terminal_open_ssh(
     app: AppHandle,
     window: tauri::Window,
-    windows: State<'_, crate::platform::windows::TermWindows>,
     pm: State<'_, ProcessManager>,
     terms: State<'_, Terminals>,
     db: State<'_, Db>,
@@ -141,9 +158,23 @@ pub fn terminal_open_ssh(
         key.as_deref(),
         control.as_deref(),
     ));
-    let term = terms.open(&pm, cmd, size, output, terminal::notify_exit(app))?;
-    windows.bind(window.label(), term);
+    let term = terms.open(
+        window.label(),
+        &pm,
+        cmd,
+        size,
+        output,
+        terminal::notify_exit(app),
+    )?;
     tracing::info!(id, term, "terminal ssh abierta");
+    act::record(
+        &db,
+        Module::Ssh,
+        Action::SessionOpened,
+        Status::Ok,
+        Some(Entity::Server(id)),
+        None,
+    );
     Ok(term)
 }
 
@@ -159,6 +190,18 @@ pub async fn server_check(db: State<'_, Db>, id: u32) -> AppResult<reach::ReachR
             .map_err(AppError::internal)?
             .map_err(io_err)?;
     tracing::info!(id, reach = ?r.reach, ms = r.elapsed_ms, "comprobación de conectividad");
+    let (status, detail) = match r.reach {
+        reach::Reach::Ok => (Status::Ok, None),
+        _ => (Status::Error, r.detail.clone().map(Msg::raw)),
+    };
+    act::record(
+        &db,
+        Module::Ssh,
+        Action::Connectivity,
+        status,
+        Some(Entity::Server(id)),
+        detail,
+    );
     Ok(r)
 }
 
@@ -235,6 +278,14 @@ pub fn key_register(
         }
         let k = keys::insert(&db.conn(), name, &src, false)?;
         tracing::info!(id = k.id, imported = false, "llave registrada");
+        act::record(
+            &db,
+            Module::Server,
+            Action::KeyRegistered,
+            Status::Ok,
+            Some(Entity::Name(k.name.clone())),
+            None,
+        );
         return Ok(k);
     }
 
@@ -251,6 +302,14 @@ pub fn key_register(
     }
     let k = res?;
     tracing::info!(id = k.id, imported = true, "llave registrada");
+    act::record(
+        &db,
+        Module::Server,
+        Action::KeyRegistered,
+        Status::Ok,
+        Some(Entity::Name(k.name.clone())),
+        None,
+    );
     Ok(k)
 }
 
@@ -263,6 +322,14 @@ pub fn key_delete(db: State<'_, Db>, root: State<'_, KeysRoot>, id: u32) -> AppR
         keys::delete_copy(Path::new(&k.path), &root.0).map_err(io_err)?;
     }
     tracing::info!(id, imported = k.imported, "llave borrada");
+    act::record(
+        &db,
+        Module::Server,
+        Action::KeyDeleted,
+        Status::Info,
+        Some(Entity::Name(k.name)),
+        None,
+    );
     Ok(())
 }
 

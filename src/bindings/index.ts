@@ -6,7 +6,6 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
-	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
 	/** Idioma de la interfaz según las preferencias del sistema (ADR-009). */
 	systemUiLanguage: (options?: InvokeOptions) => __TAURI_INVOKE<UiLanguage>("system_ui_language", undefined, options),
 	/** Abre la shell de login del usuario en un PTY. La salida llega por `output` como bytes. */
@@ -117,6 +116,14 @@ export const commands = {
 	 * anterior sigue activo.
 	 */
 	settingsSetShortcut: (shortcut: string, options?: InvokeOptions) => __TAURI_INVOKE<ShortcutSetting_Serialize>("settings_set_shortcut", { shortcut }, options),
+	activityList: (module: Module | null, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Activity_Serialize[]>("activity_list", { module, limit }, options),
+	activityClear: (options?: InvokeOptions) => __TAURI_INVOKE<null>("activity_clear", undefined, options),
+	activityRetention: (options?: InvokeOptions) => __TAURI_INVOKE<number>("activity_retention", undefined, options),
+	/** Guarda la retención (1 a 3650 días) y limpia en el acto. */
+	activitySetRetention: (days: number, options?: InvokeOptions) => __TAURI_INVOKE<number>("activity_set_retention", { days }, options),
+	configExport: (path: string, overwrite: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("config_export", { path, overwrite }, options),
+	/** Fusiona el archivo en una transacción; los avisos no la abortan. */
+	configImport: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<ImportSummary>("config_import", { path }, options),
 };
 
 /** Events */
@@ -165,14 +172,43 @@ export const tauriEvents = {
 };
 
 /* Types */
+export type Action = "connected" | "disconnected" | "failed" | "reconnecting" | "imported" | "deleted" | "sessionOpened" | "connectivity" | "up" | "down" | "completed" | "canceled" | "fetch" | "pull" | "push" | "created" | "keyRegistered" | "keyDeleted" | "exported";
+
+export type Activity = Activity_Serialize | Activity_Deserialize;
+
+export type Activity_Deserialize = {
+	id: number,
+	/**  Segundos Unix. */
+	at: number,
+	module: Module,
+	action: Action,
+	status: Status,
+	entity?: string | null,
+	detail?: Msg | null,
+};
+
+export type Activity_Serialize = {
+	id: number,
+	/**  Segundos Unix. */
+	at: number,
+	module: Module,
+	action: Action,
+	status: Status,
+	entity: string | null,
+	detail: Msg | null,
+};
+
 /**  Error común serializable hacia el frontend. */
 export type AppError = { kind: "Internal"; message: Msg } | { kind: "InvalidArgument"; message: Msg } | 
 /**  La operación necesita que el usuario confirme algo; repetirla con confirmación. */
 { kind: "NeedsConfirmation"; message: Msg[] };
 
-export type AppInfo = {
-	name: string,
-	version: string,
+export type Counts = {
+	servers: number,
+	keys: number,
+	tunnels: number,
+	repositories: number,
+	settings: number,
 };
 
 export type Direction = "upload" | "download";
@@ -217,6 +253,12 @@ export type ImportResult_Serialize = {
 	credentialsFile: string | null,
 };
 
+export type ImportSummary = {
+	added: Counts,
+	skipped: Counts,
+	warnings: Msg[],
+};
+
 export type Key = {
 	id: number,
 	name: string,
@@ -240,6 +282,8 @@ export type KeyStatus = "ok" |
 /**  Permisos amplios: `ssh-keygen` la rechazaría; se comprueba tras corregirlos. */
 "unchecked";
 
+export type Module = "vpn" | "ssh" | "tunnel" | "transfer" | "git" | "server" | "config";
+
 /**
  *  Texto para el usuario como código y datos; el frontend lo traduce (ADR-012).
  *  Una variante nueva necesita sus entradas en `src/i18n/en.ts` y `es.ts`.
@@ -258,7 +302,13 @@ export type Msg =
 /**  Confirmación: el perfil ejecuta programas (que no se ejecutarán). */
 { code: "profileScripts"; findings: Finding[] } | { code: "profileUnsupported"; line: number; directive: string } | { code: "profileNotUtf8" } | { code: "unclosedBlock"; line: number; name: string } | { code: "strayClose"; line: number; name: string } | { code: "unclosedQuote"; line: number } | { code: "authFile" } | { code: "profileInUse" } | { code: "credentialNewline" } | { code: "vpnAwaitingAuth" } | { code: "vpnNoNetwork" } | { code: "vpnAuthCanceled" } | { code: "vpnStartFailed"; text: string } | { code: "vpnNoManagement"; text: string } | { code: "vpnMissingCode"; kind: string } | { code: "vpnMissingCredentials"; kind: string } | { code: "vpnCredentialsRejected"; kind: string } | 
 /**  Atajo que no se puede usar: sin modificador, tecla multimedia o mal escrito. */
-{ code: "shortcutInvalid" };
+{ code: "shortcutInvalid" } | 
+/**  Retención de la actividad fuera de 1 a 3650 días. */
+{ code: "retentionRange" } | 
+/**  El archivo no es una configuración de Hangar en una versión conocida. */
+{ code: "configInvalid" } | { code: "configPathExpected" } | 
+/**  Avisos de la importación (ADR-016): el elemento se omitió o entró incompleto. */
+{ code: "importItemInvalid"; name: string } | { code: "importKeyMissing"; name: string } | { code: "importServerNoKey"; server: string } | { code: "importVpnMissing"; server: string; profile: string } | { code: "importRepoMissing"; path: string };
 
 export type Progress = {
 	bytes: number,
@@ -379,6 +429,8 @@ export type ShortcutSetting_Serialize = {
 	/**  `false` si el registro falló al arrancar: el atajo no funciona. */
 	registered: boolean,
 };
+
+export type Status = "ok" | "error" | "info";
 
 export type SyncOp = "fetch" | 
 /**  Solo avance rápido: nunca crea merges ni abre un editor. */

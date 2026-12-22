@@ -12,6 +12,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::core::db::Db;
 use crate::core::error::{AppError, AppResult, Msg};
 use crate::core::process::{ProcessManager, run_limited};
+use crate::features::activity::{self as act, Action, Entity, Module, Status};
 use crate::features::terminal::{self, env, session::Sink, session::Terminals};
 use git::{Git, GitError, RepoStatus, SyncOp};
 use store::Repo;
@@ -23,7 +24,7 @@ impl From<GitError> for AppError {
             GitError::NoBinary => AppError::Internal(Msg::BinaryMissing { name: "git".into() }),
             GitError::Timeout => AppError::Internal(Msg::GitTimeout),
             GitError::Failed(text) if text.is_empty() => AppError::Internal(Msg::GitFailed),
-            GitError::Failed(text) => AppError::Internal(Msg::Raw { text }),
+            GitError::Failed(text) => AppError::Internal(Msg::raw(text)),
             GitError::Io(e) => AppError::internal(e),
         }
     }
@@ -45,7 +46,7 @@ fn local_dir(p: &str) -> AppResult<PathBuf> {
 }
 
 /// `~` y `~/…` → carpeta personal. `~otro` no se expande.
-fn expand_home(p: &str, home: Option<&Path>) -> PathBuf {
+pub(crate) fn expand_home(p: &str, home: Option<&Path>) -> PathBuf {
     match (p.strip_prefix('~'), home) {
         (Some(rest), Some(h)) if rest.is_empty() || rest.starts_with('/') => {
             h.join(rest.trim_start_matches('/'))
@@ -128,11 +129,34 @@ pub async fn repo_sync(app: AppHandle, id: u32, op: SyncOp) -> AppResult<RepoSta
     blocking(app, move |app| {
         let (git, dir) = (Git::find()?, repo_path(app, id)?);
         tracing::info!(id, ?op, "git");
+        let action = match op {
+            SyncOp::Fetch => Action::Fetch,
+            SyncOp::Pull => Action::Pull,
+            SyncOp::Push => Action::Push,
+        };
+        let db = app.state::<Db>();
         if let Err(e) = git.sync(&dir, op) {
-            // ponytail: el mensaje no va al log; podría citar URLs del usuario.
+            // El mensaje no va al log; a la actividad va redactado (ADR-015).
             tracing::warn!(id, ?op, "git falló");
-            return Err(e.into());
+            let e = AppError::from(e);
+            act::record(
+                &db,
+                Module::Git,
+                action,
+                Status::Error,
+                Some(Entity::Repo(id)),
+                act::detail_of(&e),
+            );
+            return Err(e);
         }
+        act::record(
+            &db,
+            Module::Git,
+            action,
+            Status::Ok,
+            Some(Entity::Repo(id)),
+            None,
+        );
         Ok(git.status(&dir)?)
     })
     .await
@@ -156,8 +180,10 @@ pub async fn repo_open_editor(app: AppHandle, id: u32) -> AppResult<()> {
 
 /// Shell de login en la carpeta del repo.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn repo_open_terminal(
     app: AppHandle,
+    window: tauri::Window,
     pm: State<'_, ProcessManager>,
     terms: State<'_, Terminals>,
     id: u32,
@@ -173,7 +199,14 @@ pub fn repo_open_terminal(
     let mut cmd = terminal::pty_command(env::login_shell());
     cmd.arg("-l");
     cmd.cwd(dir);
-    Ok(terms.open(&pm, cmd, size, output, terminal::notify_exit(app))?)
+    Ok(terms.open(
+        window.label(),
+        &pm,
+        cmd,
+        size,
+        output,
+        terminal::notify_exit(app),
+    )?)
 }
 
 #[cfg(test)]

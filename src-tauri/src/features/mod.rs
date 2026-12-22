@@ -1,3 +1,5 @@
+pub mod activity;
+pub mod config;
 pub mod repos;
 pub mod servers;
 pub mod terminal;

@@ -500,3 +500,22 @@ body,
 .shortcut-setting input {
   width: 110px;
 }
+.activity-item {
+  display: flex;
+  flex-direction: column;
+  padding: 3px 8px;
+  border-left: 2px solid transparent;
+}
+.activity-item.ok {
+  border-left-color: #3a7;
+}
+.activity-item.error {
+  border-left-color: #c44;
+}
+.activity-detail {
+  color: #c99;
+  word-break: break-word;
+}
+.activity input[type="number"] {
+  width: 5em;
+}
