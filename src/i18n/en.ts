@@ -137,6 +137,18 @@ export const en = {
   edit: "Edit",
   dismiss: "Dismiss",
   moreActions: "More actions",
+  running: "Running now",
+  runningNone: "No tunnels or transfers",
+  runningTotals: (tu: number, tr: number) =>
+    [tu && `${tu} ${tu === 1 ? "tunnel" : "tunnels"}`, tr && `${tr} ${tr === 1 ? "transfer" : "transfers"}`]
+      .filter(Boolean)
+      .join(", "),
+  runningTunnel: (s: string, port: number) => `${s} tunnel, ${port}`,
+  runningUpload: (s: string, pct: number) => `${s} upload, ${pct}%`,
+  runningDownload: (s: string, pct: number) => `${s} download, ${pct}%`,
+  runningAttempt: (n: number) => `attempt ${n}`,
+  sections: "Sections",
+  settings: "Settings",
   thisMac: "This Mac",
   terminals: "Terminals",
   noTerminal: "Select a server or open a new terminal",

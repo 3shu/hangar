@@ -47,6 +47,18 @@ export const es: Messages = {
   edit: "Editar",
   dismiss: "Cerrar aviso",
   moreActions: "Más acciones",
+  running: "En curso",
+  runningNone: "Sin túneles ni transferencias",
+  runningTotals: (tu, tr) =>
+    [tu && `${tu} ${tu === 1 ? "túnel" : "túneles"}`, tr && `${tr} ${tr === 1 ? "transferencia" : "transferencias"}`]
+      .filter(Boolean)
+      .join(", "),
+  runningTunnel: (s, port) => `túnel de ${s}, ${port}`,
+  runningUpload: (s, pct) => `subida a ${s}, ${pct}%`,
+  runningDownload: (s, pct) => `descarga de ${s}, ${pct}%`,
+  runningAttempt: (n) => `intento ${n}`,
+  sections: "Secciones",
+  settings: "Ajustes",
   thisMac: "Este Mac",
   terminals: "Terminales",
   noTerminal: "Selecciona un servidor o abre una terminal nueva",

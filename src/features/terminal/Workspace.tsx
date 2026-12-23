@@ -44,7 +44,7 @@ interface Props {
   nav: Nav;
   setNav: Dispatch<SetStateAction<Nav>>;
   onTabs: (tabs: OpenTab[]) => void;
-  /** Oculta sin desmontar: las sesiones siguen vivas (ADR-020). */
+  /** `App` la tiene oculta, no desmontada (ADR-020): no hay que medir ni enfocar. */
   hidden: boolean;
   /** Abrir una terminal local si no hay ninguna que restaurar. */
   autoOpen: boolean;
@@ -164,7 +164,7 @@ export function TerminalWorkspace({ nav, setNav, onTabs, hidden, autoOpen, child
   const activeEnv = tabs.find((x) => x.id === nav.tabId)?.env;
 
   return (
-    <section className="workspace" style={hidden ? { display: "none" } : undefined}>
+    <section className="workspace">
       <div className="tabs" role="tablist" aria-label={t.terminals}>
         {tabs.map((tab) => (
           <div key={tab.id} className={tab.id === nav.tabId ? "tab active" : "tab"}>

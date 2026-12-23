@@ -659,6 +659,95 @@ body,
   text-underline-offset: 2px;
 }
 
+/* Barra lateral. */
+.sidebar {
+  flex: none;
+  box-sizing: border-box;
+  width: var(--side);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
+.running,
+.sections {
+  flex: none;
+  border-top: 1px solid var(--line);
+}
+.running {
+  padding: 12px 8px 8px;
+}
+.running h2 {
+  padding: 0 8px 4px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.running-vpn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding-left: 8px;
+}
+.running-vpn .ellipsis {
+  flex: 1;
+}
+.running ul {
+  max-height: 156px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.running li.hint,
+.totals {
+  padding: 4px 8px;
+}
+.app .totals {
+  display: none;
+}
+.running li button,
+.sections button {
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  text-align: left;
+}
+.running li button {
+  height: 26px;
+}
+.running li button:not(.error-text),
+.sections button {
+  color: inherit;
+}
+.running svg {
+  flex: none;
+  width: 14px;
+  margin: 0 -3px;
+}
+.sections {
+  display: grid;
+  gap: 2px;
+  padding: 8px;
+}
+.sections button {
+  height: 30px;
+}
+.running li button:hover,
+.sections button:hover {
+  background: var(--hover);
+}
+.sections button[aria-current] {
+  background: var(--selected);
+}
+
 /* Lista de servidores: lo único que hace scroll en la barra lateral. */
 .server-list {
   flex: 1 1 0;
@@ -828,6 +917,10 @@ body,
 }
 .strong {
   font-weight: 650;
+}
+
+.area[hidden] {
+  display: none;
 }
 
 /* Pestañas y terminal. */
@@ -1065,7 +1158,15 @@ body,
 }
 
 @media (max-width: 960px) {
+  :root {
+    --side: 200px;
+    --list: 200px;
+  }
   .roomy {
+    display: none;
+  }
+  /* El nombre importa más; la cabecera ya tiene "Abrir terminal". */
+  .server-row .icon-btn {
     display: none;
   }
   .more {
@@ -1073,6 +1174,10 @@ body,
   }
 }
 @media (min-width: 1600px) {
+  :root {
+    --side: 280px;
+    --list: 360px;
+  }
   .panel-tabs {
     display: none;
   }
@@ -1100,6 +1205,16 @@ body,
   }
 }
 @media (max-height: 600px) {
+  .running ul {
+    display: none;
+  }
+  .app .totals {
+    display: flex;
+    gap: 8px;
+  }
+  .sections {
+    grid-template-columns: 1fr 1fr;
+  }
   .server-header {
     height: 48px;
   }

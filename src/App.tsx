@@ -13,7 +13,10 @@ import { ServerList } from "./features/servers/ServerList";
 import { ServerSummary } from "./features/servers/ServerSummary";
 import { useServers } from "./features/servers/useServers";
 import { BottomPanel, type PanelState } from "./features/shell/BottomPanel";
-import { currentServer, initialNav, selectServer } from "./features/shell/nav";
+import { currentServer, initialNav, openSection, selectServer } from "./features/shell/nav";
+import { RunningNow } from "./features/shell/RunningNow";
+import { runningItems } from "./features/shell/running";
+import { Sidebar } from "./features/shell/Sidebar";
 import { requestSsh } from "./features/terminal/openSsh";
 import { TerminalWorkspace, type OpenTab } from "./features/terminal/Workspace";
 import { useTransfers } from "./features/transfers/useTransfers";
@@ -70,25 +73,45 @@ export default function App() {
     <main className="app">
       <VpnBar />
       <div className="main">
-        <div className="side">
+        <Sidebar section={nav.section} onSection={(x) => setNav((n) => openSection(n, x))}>
           <ServerList
             servers={servers.servers}
-            selectedId={server?.id ?? null}
+            selectedId={nav.section === null ? (server?.id ?? null) : null}
             error={servers.error}
             onSelect={select}
             onOpenTerminal={openTerminal}
             onAdd={() => edit(null)}
             onImport={() => setDialog("import")}
           />
-          <aside className="servers">
-            <KeyPanel keys={servers.keys} onChange={servers.refresh} />
-          </aside>
-          <RepoPanel />
-          <ActivityPanel />
-          <ShortcutSetting />
-          <ConfigSection />
-        </div>
-        <div className="area">
+          <RunningNow
+            vpn={vpn.status}
+            items={runningItems(servers.servers, tunnels.tunnels, transfers.transfers, transfers.progress)}
+            onItem={(x) => {
+              select(x.serverId);
+              setPanel({ tab: x.kind === "tunnel" ? "tunnels" : "transfers", open: true });
+            }}
+            onVpn={() => commands.vpnDisconnect()}
+          />
+        </Sidebar>
+        {nav.section !== null && (
+          <div className="area section-area">
+            {nav.section === "repos" && <RepoPanel />}
+            {nav.section === "activity" && <ActivityPanel />}
+            {nav.section === "keys" && (
+              <aside className="servers">
+                <KeyPanel keys={servers.keys} onChange={servers.refresh} />
+              </aside>
+            )}
+            {nav.section === "settings" && (
+              <>
+                <ShortcutSetting />
+                <ConfigSection />
+              </>
+            )}
+          </div>
+        )}
+        {/* Oculta, no desmontada: las terminales siguen vivas (ADR-003). */}
+        <div className="area" hidden={nav.section !== null}>
           {server ? (
             <ServerHeader
               key={`header-${server.id}`}
@@ -122,7 +145,7 @@ export default function App() {
               onDismiss={() => setReachOf(null)}
             />
           )}
-          <TerminalWorkspace nav={nav} setNav={setNav} onTabs={setTabs} hidden={false} autoOpen>
+          <TerminalWorkspace nav={nav} setNav={setNav} onTabs={setTabs} hidden={nav.section !== null} autoOpen>
             {server ? (
               <ServerSummary server={server} onOpenTerminal={() => openTerminal(server)} />
             ) : (
