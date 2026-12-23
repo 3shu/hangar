@@ -1,14 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { requestSsh } from "../terminal/openSsh";
 import {
   commands,
   events,
   type EffectiveConfig_Serialize,
   type Environment,
-  type Key,
   type ReachResult_Serialize,
   type Server_Serialize,
-  type VpnStatus_Serialize,
 } from "../../bindings";
 import { errorText, t } from "../../i18n";
 import { emptyForm, fromServer, toInput, type Form } from "./form";
@@ -17,7 +15,10 @@ import { KeyForm } from "./KeyForm";
 import { KeyPanel } from "./KeyPanel";
 import { TransferSection } from "../transfers/TransferSection";
 import { TunnelSection } from "../tunnels/TunnelSection";
-import { DATA_CHANGED } from "../config/ConfigSection";
+import type { TransfersData } from "../transfers/useTransfers";
+import type { TunnelsData } from "../tunnels/useTunnels";
+import type { VpnData } from "../vpn/useVpn";
+import type { ServersData } from "./useServers";
 import { vpnPolicy } from "../vpn/policy";
 
 /** Opción del selector que abre el alta de llave; no es un id. */
@@ -49,11 +50,16 @@ function describe(s: Server_Serialize): string {
   return `${tg.user ? `${tg.user}@` : ""}${tg.host}${tg.port ? `:${tg.port}` : ""}`;
 }
 
-export function ServerPanel() {
-  const [servers, setServers] = useState<Server_Serialize[]>([]);
-  const [keys, setKeys] = useState<Key[]>([]);
-  const [vpnProfiles, setVpnProfiles] = useState<string[]>([]);
-  const [vpn, setVpn] = useState<VpnStatus_Serialize>({ state: "disconnected", profile: null, detail: null });
+interface Props {
+  data: ServersData;
+  vpnData: VpnData;
+  tunnels: TunnelsData;
+  transfers: TransfersData;
+}
+
+export function ServerPanel({ data, vpnData, tunnels, transfers }: Props) {
+  const { servers, keys, refresh } = data;
+  const { status: vpn, profiles: vpnProfiles } = vpnData;
   // Atado al id: una comprobación lenta de A no debe mostrarse bajo B.
   const [reachOf, setReachOf] = useState<{ id: number; r: ReachResult_Serialize | "checking" } | null>(null);
   const [switching, setSwitching] = useState(false);
@@ -66,30 +72,6 @@ export function ServerPanel() {
   // Alias de ~/.ssh/config sin importar y los marcados.
   const [importing, setImporting] = useState<{ aliases: string[]; picked: string[] } | null>(null);
 
-  const refresh = useCallback(async () => {
-    try {
-      setServers(await commands.serverList());
-      setKeys(await commands.keyList());
-      setVpnProfiles(await commands.vpnProfiles());
-    } catch (e) {
-      setNotice(t.error(errorText(e)));
-    }
-  }, []);
-
-  useEffect(() => {
-    refresh();
-    window.addEventListener(DATA_CHANGED, refresh);
-    return () => window.removeEventListener(DATA_CHANGED, refresh);
-  }, [refresh]);
-
-  useEffect(() => {
-    commands.vpnStatus().then(setVpn);
-    const off = events.vpnStatus.listen(({ payload }) => setVpn(payload));
-    return () => {
-      off.then((f) => f());
-    };
-  }, []);
-
   const open = (id: number | null, form: Form) => {
     setEditing({ id, form });
     setAddingKey(false);
@@ -97,7 +79,7 @@ export function ServerPanel() {
     setEffective(null);
     setNotice(null);
     // Perfiles importados desde la barra de VPN después de abrir el panel.
-    commands.vpnProfiles().then(setVpnProfiles);
+    vpnData.refresh();
   };
 
   const set = (patch: Partial<Form>) => setEditing((e) => e && { ...e, form: { ...e.form, ...patch } });
@@ -477,9 +459,9 @@ export function ServerPanel() {
           )}
         </form>
       )}
-      {editing?.id != null && <TunnelSection serverId={editing.id} />}
-      {editing?.id != null && <TransferSection serverId={editing.id} />}
-      {notice && <p className="notice">{notice}</p>}
+      {editing?.id != null && <TunnelSection serverId={editing.id} data={tunnels} />}
+      {editing?.id != null && <TransferSection serverId={editing.id} data={transfers} />}
+      {(notice ?? data.error) && <p className="notice">{notice ?? t.error(data.error!)}</p>}
       <KeyPanel keys={keys} onChange={refresh} />
     </aside>
   );

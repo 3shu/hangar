@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { commands, events, type TunnelKind, type TunnelState, type TunnelView_Serialize } from "../../bindings";
+import { useEffect, useState } from "react";
+import { commands, type TunnelKind, type TunnelState } from "../../bindings";
 import { describeMsg, errorText, t } from "../../i18n";
-import { describeTunnel, emptyTunnel, fromTunnel, toInput, withLatest, type TunnelForm } from "./form";
+import { describeTunnel, emptyTunnel, fromTunnel, toInput, type TunnelForm } from "./form";
+import type { TunnelsData } from "./useTunnels";
 
 const KINDS: TunnelKind[] = ["local", "remote", "dynamic"];
 
@@ -19,44 +20,21 @@ function stateText(s: TunnelState): string {
 }
 
 /** Túneles del servidor seleccionado (spec 7.4). */
-export function TunnelSection({ serverId }: { serverId: number }) {
-  const [tunnels, setTunnels] = useState<TunnelView_Serialize[]>([]);
+export function TunnelSection({ serverId, data }: { serverId: number; data: TunnelsData }) {
+  const tunnels = data.tunnels.filter((x) => x.serverId === serverId);
   // `id: null` = alta nueva.
   const [editing, setEditing] = useState<{ id: number | null; form: TunnelForm } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  // Último estado por evento: gana a una lista que llegue más tarde con una foto vieja.
-  const latest = useRef(new Map<number, TunnelState>());
-
-  const refresh = useCallback(async () => {
-    try {
-      const list = (await commands.tunnelList()).filter((x) => x.serverId === serverId);
-      setTunnels(withLatest(list, latest.current));
-    } catch (e) {
-      setNotice(t.error(errorText(e)));
-    }
-  }, [serverId]);
-
   useEffect(() => {
     setEditing(null);
     setNotice(null);
-    refresh();
-  }, [refresh]);
-
-  useEffect(() => {
-    const off = events.tunnelStatus.listen(({ payload }) => {
-      latest.current.set(payload.id, payload.state);
-      setTunnels((ts) => withLatest(ts, latest.current));
-    });
-    return () => {
-      off.then((f) => f());
-    };
-  }, []);
+  }, [serverId]);
 
   const run = async (action: () => Promise<unknown>) => {
     setNotice(null);
     try {
       await action();
-      await refresh();
+      await data.refresh();
     } catch (e) {
       setNotice(t.error(errorText(e)));
     }
@@ -173,7 +151,7 @@ export function TunnelSection({ serverId }: { serverId: number }) {
           </div>
         </form>
       )}
-      {notice && <p className="notice">{notice}</p>}
+      {(notice ?? data.error) && <p className="notice">{notice ?? t.error(data.error!)}</p>}
     </section>
   );
 }
