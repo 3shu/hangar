@@ -25,6 +25,7 @@ fn system_ui_language() -> UiLanguage {
     crate::core::locale::ui_language(&crate::core::locale::preferred_languages())
 }
 
+#[cfg(any(debug_assertions, test))]
 const BINDINGS_PATH: &str = "../src/bindings/index.ts";
 
 fn specta_builder() -> Builder<tauri::Wry> {
@@ -98,6 +99,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         .typ::<AppError>()
 }
 
+/// Solo en desarrollo y en pruebas: la app compilada no genera código.
+#[cfg(any(debug_assertions, test))]
 fn export_bindings(builder: &Builder<tauri::Wry>) -> Result<(), Box<dyn std::error::Error>> {
     builder.export(specta_typescript::Typescript::default(), BINDINGS_PATH)?;
     Ok(())

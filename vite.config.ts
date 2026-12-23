@@ -12,6 +12,8 @@ export default defineConfig(() => ({
   //
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,
+  // El bundle se lee del disco, no de la red: xterm y React caben de sobra.
+  build: { chunkSizeWarningLimit: 1000 },
   // 2. tauri expects a fixed port, fail if that port is not available
   server: {
     port: 1420,

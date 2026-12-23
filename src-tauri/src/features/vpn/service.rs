@@ -346,6 +346,8 @@ impl Vpn {
                             }
                             NetAction::Restart => {
                                 tracing::info!("red nueva o reactivación: reconectando la VPN");
+                                // Quita el «sin red», que ya no es cierto.
+                                set(&inner, &notify, VpnState::Reconnecting, None);
                                 send(&inner, "signal SIGUSR1\n");
                             }
                             NetAction::None => {}
@@ -475,6 +477,15 @@ fn set(inner: &Mutex<Inner>, notify: &Notify, state: VpnState, detail: Option<Ms
     let mut g = lock(inner);
     // Un error no se pisa con el EXITING que le sigue.
     if g.status.state == VpnState::Error && state == VpnState::Disconnected {
+        return;
+    }
+    // Una reconexión dura hasta que conecta o falla. Sin red, OpenVPN alterna
+    // RECONNECTING y WAIT cientos de veces por segundo: ni se emite ni se registra.
+    // Los avisos propios (sin red, red de vuelta) sí pasan.
+    if g.status.state == VpnState::Reconnecting
+        && matches!(state, VpnState::Connecting | VpnState::Reconnecting)
+        && matches!(detail, Some(Msg::Raw { .. }))
+    {
         return;
     }
     // Estado y detalle de OpenVPN (nombre e IP local): sin secretos.
@@ -634,6 +645,31 @@ mod tests {
         t.join().unwrap();
         assert_eq!(v.status().state, VpnState::Disconnected);
         assert!(lock(&v.inner).creds.is_none(), "credenciales liberadas");
+    }
+
+    /// Sin red, OpenVPN alterna RECONNECTING y WAIT cada pocos ms: es una sola reconexión.
+    #[test]
+    fn la_reconexion_no_parpadea() {
+        let (v, rx) = vpn();
+        let put = |s, d: &str| set(&v.inner, &v.notify, s, Some(Msg::raw(d)));
+        put(VpnState::Connected, "CONNECTED");
+        for _ in 0..3 {
+            put(VpnState::Reconnecting, "RECONNECTING");
+            put(VpnState::Connecting, "WAIT");
+        }
+        set(
+            &v.inner,
+            &v.notify,
+            VpnState::Reconnecting,
+            Some(Msg::VpnNoNetwork),
+        );
+        put(VpnState::Connecting, "WAIT");
+        assert_eq!(v.status().detail, Some(Msg::VpnNoNetwork));
+        put(VpnState::Connecting, "AUTH");
+        put(VpnState::Connected, "CONNECTED");
+        let seen: Vec<_> = rx.try_iter().map(|s| s.state).collect();
+        use VpnState::{Connected, Reconnecting};
+        assert_eq!(seen, [Connected, Reconnecting, Reconnecting, Connected]);
     }
 
     #[test]
