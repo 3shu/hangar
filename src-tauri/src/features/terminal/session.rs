@@ -570,6 +570,35 @@ mod tests {
     }
 
     #[test]
+    fn tres_sesiones_simultaneas_sin_mezclarse() {
+        let (pm, t) = (ProcessManager::default(), Terminals::default());
+        let open: Vec<_> = (0..3)
+            .map(|_| {
+                let (ch, rec) = sink();
+                let id = t
+                    .open(W, &pm, sh("read l; echo \"got:$l\""), SIZE, ch, |_| {})
+                    .unwrap();
+                (id, rec)
+            })
+            .collect();
+        for (id, _) in &open {
+            t.write(W, *id, format!("soy-{id}\n").into_bytes()).unwrap();
+        }
+        for (id, rec) in &open {
+            wait_until("eco propio", || {
+                rec.text().contains(&format!("got:soy-{id}"))
+            });
+            for (otra, _) in open.iter().filter(|(o, _)| o != id) {
+                assert!(!rec.text().contains(&format!("soy-{otra}")));
+            }
+        }
+        for (id, _) in open {
+            t.close(W, id, &pm).unwrap();
+        }
+        assert_eq!(pm.len(), 0);
+    }
+
+    #[test]
     fn otra_ventana_no_puede_usar_la_sesion() {
         let (pm, t) = (ProcessManager::default(), Terminals::default());
         let (ch, rec) = sink();

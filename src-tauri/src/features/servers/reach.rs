@@ -325,5 +325,15 @@ mod tests {
         assert_eq!(r.reach, Reach::Ok, "{r:?}");
         let r = check(&bad);
         assert_eq!(r.reach, Reach::AuthFailed, "{r:?}");
+
+        // Otra host key registrada para el mismo servidor: se bloquea y se informa.
+        let other = fs::read_to_string(bad.with_extension("pub")).unwrap();
+        fs::write(
+            t.0.join("known_hosts"),
+            format!("[127.0.0.1]:{port} {other}"),
+        )
+        .unwrap();
+        let r = check(&good);
+        assert_eq!(r.reach, Reach::HostKeyChanged, "{r:?}");
     }
 }
