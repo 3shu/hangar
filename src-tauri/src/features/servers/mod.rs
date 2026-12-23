@@ -16,6 +16,7 @@ use crate::features::terminal::{self, session::Sink, session::Terminals};
 use crate::core::db::Db;
 use crate::core::error::{AppError, AppResult, Msg};
 use crate::features::activity::{self as act, Action, Entity, Module, Status};
+use crate::features::repos::expand_home;
 use crate::features::vpn::service::Vpn;
 use keys::{Key, KeyCheck, KeyStatus};
 use ssh_config::{EffectiveConfig, SshConfigError};
@@ -241,7 +242,7 @@ pub fn key_register(
     import: bool,
     fix_perms: bool,
 ) -> AppResult<Key> {
-    let src = PathBuf::from(&path);
+    let src = expand_home(path.trim(), std::env::home_dir().as_deref());
     let name = name.trim();
     if !src.is_absolute() {
         return Err(Msg::PathNotAbsolute.into());
