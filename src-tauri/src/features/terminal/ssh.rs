@@ -362,4 +362,73 @@ mod tests {
         terms.close("main", second.0, &pm).unwrap();
         assert_eq!(pm.len(), 0);
     }
+
+    /// Host key distinta de la registrada: la terminal muestra el aviso, no abre sesión y
+    /// no toca `known_hosts` (spec, sección 14). `cargo test -- --ignored host_key_cambiada_contenedor`.
+    #[test]
+    #[ignore]
+    fn host_key_cambiada_contenedor() {
+        use crate::core::process::ProcessManager;
+        use crate::features::servers::sshd_fixture::{Sshd, keygen};
+        use crate::features::terminal::session::Terminals;
+        use portable_pty::{CommandBuilder, PtySize};
+        use std::sync::{Arc, Mutex, mpsc};
+        use std::time::Duration;
+        use tauri::ipc::{Channel, InvokeResponseBody};
+
+        let t = TempDir::new("cambio");
+        let key = keygen(&t.0, "id");
+        let sshd = Sshd::start(&key.with_extension("pub"));
+        let other = fs::read_to_string(keygen(&t.0, "otra").with_extension("pub")).unwrap();
+        let known = format!("[127.0.0.1]:{} {other}", sshd.port);
+        fs::write(t.0.join("kh"), &known).unwrap();
+        fs::write(t.0.join("config"), b"").unwrap();
+        let control = control_dir(&t.0).unwrap();
+        let target = Target::Host {
+            host: "127.0.0.1".into(),
+            port: Some(sshd.port),
+            user: Some("hangar".into()),
+        };
+
+        let mut cmd = CommandBuilder::new("/usr/bin/ssh");
+        cmd.arg("-F");
+        cmd.arg(t.0.join("config"));
+        cmd.arg("-o");
+        cmd.arg(format!("UserKnownHostsFile={}", t.0.join("kh").display()));
+        cmd.args(["-o", "GlobalKnownHostsFile=/dev/null"]);
+        cmd.args(ssh_args(&target, key.to_str(), Some(&control)));
+        cmd.env_remove("SSH_AUTH_SOCK");
+
+        let out = Arc::new(Mutex::new(String::new()));
+        let o = out.clone();
+        let sink = Channel::new(move |b| {
+            if let InvokeResponseBody::Raw(b) = b {
+                o.lock().unwrap().push_str(&String::from_utf8_lossy(&b));
+            }
+            Ok(())
+        });
+        let size = PtySize {
+            rows: 24,
+            cols: 80,
+            pixel_width: 0,
+            pixel_height: 0,
+        };
+        let (pm, terms) = (ProcessManager::default(), Terminals::default());
+        let (tx, exited) = mpsc::channel();
+        let id = terms
+            .open("main", &pm, cmd, size, sink, move |id| {
+                let _ = tx.send(id);
+            })
+            .unwrap();
+
+        // Si la conexión siguiera adelante, el shell remoto quedaría abierto.
+        let ended = exited.recv_timeout(Duration::from_secs(10));
+        let out = out.lock().unwrap().clone();
+        let _ = terms.close("main", id, &pm);
+        assert!(ended.is_ok(), "la sesión no se bloqueó: {out}");
+        assert!(out.contains("IDENTIFICATION HAS CHANGED"), "{out}");
+        assert!(out.contains("Host key verification failed"), "{out}");
+        assert_eq!(fs::read_to_string(t.0.join("kh")).unwrap(), known);
+        assert_eq!(pm.len(), 0);
+    }
 }

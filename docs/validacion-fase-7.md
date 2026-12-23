@@ -69,3 +69,47 @@ exists, disabling multiplexing»: es el aviso esperado, no un error.
 | Fecha | Resultado | Notas |
 |-------|-----------|-------|
 | 2026-12-22 | OK | Las seis pruebas con contenedor y la prueba manual del usuario, sin fallos. |
+
+## Criterios de la sección 14 sin resultado anotado
+
+Los demás criterios ya tienen una prueba automática o una validación manual en este
+documento o en los de las fases 5 y 6. Las horas de los logs son UTC.
+
+### Cambio de host key al abrir una terminal
+
+Automatizada, con Docker: `cd src-tauri && cargo test --lib -- --ignored host_key_cambiada_contenedor`.
+La terminal muestra el aviso de `ssh`, la sesión termina sin abrir shell y `known_hosts` no cambia.
+El CI no la ejecuta.
+
+### VPN tras un cierre abrupto
+
+Comprobado en los logs del 2026-12-22: tras reiniciar la app sin pasar por la salida normal,
+Hangar adopta el `openvpn` vivo y muestra «Conectada» (última vez, 20:53:12), y desde ahí la
+desconexión funciona (22:03:10).
+
+### Pasos manuales
+
+1. **Launcher (cierra también la puerta de la Fase 6).** Salir de la versión de desarrollo,
+   ejecutar `pnpm tauri build` y abrir `src-tauri/target/release/bundle/macos/Hangar.app`.
+   Abrir y cerrar el launcher 20 veces con el atajo. Después:
+   `grep -h "launcher abierto" ~/Library/Logs/dev.hangar.app/*.log | tail -20 | sed 's/.*ms=//' | sort -n`.
+   La mediana está entre las líneas 10 y 11; el peor caso es la última. Todas por debajo de 150.
+2. **Caída de la VPN.** Con la VPN conectada, ejecutar `date -u +%T` y quitar enseguida toda la
+   red (Wi-Fi y cable). Debe pasar a «Reconectando» en menos de 5 s; el log lo registra como
+   `VpnNoNetwork`. Al volver la red, reconecta sola.
+3. **Suspensión con SSH abierto.** Con la VPN y una terminal SSH abiertas, suspender al menos
+   5 minutos y reactivar. La VPN reconecta. A los 90 s, la terminal responde o muestra que
+   terminó; no puede quedarse muda y sin aviso. La parte de la VPN ya consta en los logs
+   (2026-12-22 23:35:35, conectada de nuevo en 6 s).
+4. **Ventana oculta durante una transferencia.** Iniciar la subida de un archivo grande
+   (`mkfile 1g /tmp/hangar-1g`), cerrar la ventana principal y volver a mostrarla desde el Dock
+   al cabo de un rato. La transferencia siguió y termina como completada.
+
+| Fecha | Criterio | Resultado | Notas |
+|-------|----------|-----------|-------|
+| 2026-12-23 | Cambio de host key en la terminal | OK | Con `StrictHostKeyChecking=no` la prueba falla, como debe. |
+| 2026-12-23 | VPN tras cierre abrupto | OK | Por los logs del 2026-12-22. |
+| 2026-12-23 | Launcher | OK | App compilada, 20 aperturas: mediana 9 ms, peor 10 ms. |
+| 2026-12-23 | Caída de la VPN | OK | Comprobado por el usuario. |
+| 2026-12-23 | Suspensión con SSH abierto | OK | Comprobado por el usuario. |
+| 2026-12-23 | Ventana oculta en una transferencia | OK | Comprobado por el usuario. |

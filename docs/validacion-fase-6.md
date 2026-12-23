@@ -49,11 +49,12 @@ Recorrido manual con `pnpm tauri dev`:
 2. Un servidor se abre en su ventana de terminal; un repo, en VS Code; las acciones de VPN, Abrir Hangar y Salir funcionan. La búsqueda ignora mayúsculas y acentos.
 3. Cambiar el atajo a `Alt+Space` funciona sin reiniciar. `K` sola da error y el anterior sigue activo. El atajo se conserva tras reiniciar.
 
-Tiempo entre el atajo y el foco (log `launcher abierto`, en dev):
+Tiempo entre el atajo y el foco (log `launcher abierto`):
 
 | Fecha | Mediana | Peor | Notas |
 |-------|---------|------|-------|
 | 2026-12-14 | ~137 ms | 145 ms | Reintento de foco cada 120 ms: casi siempre hacía falta. |
 | 2026-12-14 | ~7 ms | 57 ms | Reintento cada 15 ms. |
+| 2026-12-23 | 9 ms | 10 ms | Con `pnpm tauri build`, 20 aperturas. Las anteriores, en dev. |
 
-Pendiente para la puerta: repetir la medición con `pnpm tauri build` (20 aperturas).
+Puerta cumplida: por debajo de los 150 ms de la spec.
