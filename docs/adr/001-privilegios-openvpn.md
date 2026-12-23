@@ -4,6 +4,8 @@
 
 **Revisión (2026-12-11):** se mantiene la opción C. Pedir la contraseña del Mac en cada conexión se acepta a cambio de no dejar un servicio root permanente; las credenciales de la VPN sí se recuerdan en Keychain y ya no se piden.
 
+**Modificado por el [ADR-019](019-touch-id-vpn.md) (2026-12-23):** el arranque intenta antes `sudo` con Touch ID; el diálogo de contraseña queda como alternativa.
+
 ## Contexto
 OpenVPN necesita root para crear la interfaz `utun`, las rutas y el DNS (R1). La app no corre como root. Hangar es de uso personal, en dos Mac del autor, sin publicar, y no hay cuenta de Apple Developer (ADR-008): la opción A (helper con `SMAppService`) necesita una firma Developer ID para probarse de forma realista.
 

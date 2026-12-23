@@ -1,5 +1,5 @@
-//! Conexión VPN con la opción C de ADR-001: `osascript` eleva solo el arranque de
-//! `openvpn --daemon`; estado, credenciales y desconexión van por el socket de
+//! Conexión VPN: `sudo` con Touch ID o, si no autoriza, el diálogo de contraseña de
+//! `osascript` (ADR-019) elevan solo el arranque de `openvpn --daemon`; estado, credenciales y desconexión van por el socket de
 //! gestión, sin privilegios. Una sola VPN activa a la vez (spec 7.3).
 
 use std::ffi::OsString;
@@ -8,7 +8,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -433,8 +433,39 @@ pub fn openvpn_args(bin: &Path, config: &Path, run: &Path, user: &str) -> Vec<Os
     a
 }
 
+/// `sudo` no llegó a autorizar. Sus avisos empiezan por `sudo:`; un fallo de
+/// `openvpn`, ya autorizado, no debe volver a pedir permiso.
+fn sudo_denied(stderr: &str) -> bool {
+    stderr.lines().any(|l| l.starts_with("sudo:"))
+}
+
 /// Bloquea hasta que el usuario responde al diálogo y `openvpn` pasa a segundo plano.
 fn launch(args: &[OsString]) -> Result<(), Msg> {
+    // `-k`: autoriza en cada conexión, sin usar ni guardar una autorización previa.
+    // `-S` con stdin vacío: nunca pide la contraseña en una terminal.
+    let sudo = Command::new("/usr/bin/sudo")
+        .args(["-k", "-S", "-p", "", "--"])
+        .args(args)
+        .env("LC_ALL", "C")
+        .stdin(Stdio::null())
+        .output();
+    match sudo {
+        Ok(out) if out.status.success() => return Ok(()),
+        Ok(out) => {
+            let err = String::from_utf8_lossy(&out.stderr);
+            if !sudo_denied(&err) {
+                return Err(Msg::VpnStartFailed {
+                    text: err.trim().to_owned(),
+                });
+            }
+            tracing::info!("sudo no autorizó; se pide la contraseña");
+        }
+        Err(e) => tracing::warn!(error = %e, "no se pudo ejecutar sudo"),
+    }
+    launch_with_password(args)
+}
+
+fn launch_with_password(args: &[OsString]) -> Result<(), Msg> {
     let out = Command::new("/usr/bin/osascript")
         .arg("-e")
         .arg(OSA_SCRIPT)
@@ -742,6 +773,15 @@ mod tests {
         assert!(!slept(s(4), s(1)), "tick lento o ajuste NTP pequeño");
         assert!(slept(s(300), s(1)));
         assert!(!slept(s(1), s(5)), "reloj de pared hacia atrás");
+    }
+
+    #[test]
+    fn solo_sin_autorizacion_se_pide_la_contrasena() {
+        assert!(sudo_denied(
+            "sudo: no password was provided\nsudo: a password is required\n"
+        ));
+        assert!(!sudo_denied("Options error: Unrecognized option\n"));
+        assert!(!sudo_denied(""));
     }
 
     #[test]

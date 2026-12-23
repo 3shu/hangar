@@ -124,3 +124,13 @@ desconexión funciona (22:03:10).
 | Fecha | Resultado | Notas |
 |-------|-----------|-------|
 | 2026-12-23 | OK | Con la segunda versión solo se pidió la clave de administrador. |
+
+## Touch ID al conectar la VPN (ADR-019)
+
+Con Touch ID activado para `sudo`, conectar y desconectar: con la huella; otra vez, y debe volver
+a pedir autorización; cancelando la huella y escribiendo la contraseña en la segunda ventana; y
+con la tapa cerrada, que pide la contraseña directamente.
+
+| Fecha | Resultado | Notas |
+|-------|-----------|-------|
+| 2026-12-23 | OK | Las cuatro conexiones, comprobadas por el usuario con `pnpm tauri dev`. |
