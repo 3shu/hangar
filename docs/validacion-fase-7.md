@@ -109,7 +109,7 @@ desconexión funciona (22:03:10).
 |-------|----------|-----------|-------|
 | 2026-12-23 | Cambio de host key en la terminal | OK | Con `StrictHostKeyChecking=no` la prueba falla, como debe. |
 | 2026-12-23 | VPN tras cierre abrupto | OK | Por los logs del 2026-12-22. |
-| | Launcher | Pendiente | |
+| 2026-12-23 | Launcher | OK | App compilada, 20 aperturas: mediana 9 ms, peor 10 ms. |
 | 2026-12-23 | Caída de la VPN | OK | Comprobado por el usuario. |
 | 2026-12-23 | Suspensión con SSH abierto | OK | Comprobado por el usuario. |
 | 2026-12-23 | Ventana oculta en una transferencia | OK | Comprobado por el usuario. |
