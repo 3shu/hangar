@@ -1,34 +1,17 @@
 import { useState } from "react";
-import { commands, type AppError, type Key, type KeyCheck } from "../../bindings";
+import { commands, type Key, type KeyCheck } from "../../bindings";
 import { errorText, t } from "../../i18n";
-
+import { KeyForm } from "./KeyForm";
 
 /** Inventario de llaves (spec 7.6). Nunca muestra ni lee el contenido. */
 export function KeyPanel({ keys, onChange }: { keys: Key[]; onChange: () => Promise<void> }) {
-  const [adding, setAdding] = useState<{ path: string; name: string; import: boolean } | null>(null);
-  // Mensaje de NeedsConfirmation: permisos amplios en una referencia.
-  const [confirmPerms, setConfirmPerms] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState<{ key: Key; check: KeyCheck | null } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const register = async (fixPerms: boolean) => {
-    if (!adding) return;
-    setConfirmPerms(null);
-    try {
-      await commands.keyRegister(adding.path.trim(), adding.name, adding.import, fixPerms);
-      setAdding(null);
-      setNotice(t.keyRegistered);
-      await onChange();
-    } catch (e) {
-      const err = e as Partial<AppError>;
-      if (err.kind === "NeedsConfirmation") setConfirmPerms(errorText(e));
-      else setNotice(t.error(errorText(e)));
-    }
-  };
-
   const select = async (key: Key) => {
-    setAdding(null);
+    setAdding(false);
     setConfirmDelete(false);
     setNotice(null);
     setSelected({ key, check: null });
@@ -61,8 +44,7 @@ export function KeyPanel({ keys, onChange }: { keys: Key[]; onChange: () => Prom
           onClick={() => {
             setSelected(null);
             setNotice(null);
-            setConfirmPerms(null);
-            setAdding({ path: "", name: "", import: false });
+            setAdding(true);
           }}
           title={t.keyAdd}
           aria-label={t.keyAdd}
@@ -83,60 +65,14 @@ export function KeyPanel({ keys, onChange }: { keys: Key[]; onChange: () => Prom
       </ul>
 
       {adding && (
-        <form
-          className="server-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            register(false);
+        <KeyForm
+          onDone={() => {
+            setAdding(false);
+            setNotice(t.keyRegistered);
+            onChange();
           }}
-        >
-          <label>
-            {t.keyPath}
-            <input
-              value={adding.path}
-              onChange={(e) => {
-                setConfirmPerms(null); // la confirmación era para la ruta anterior
-                setAdding({ ...adding, path: e.target.value });
-              }}
-              placeholder="/Users/…/.ssh/aws.pem"
-              required
-            />
-          </label>
-          <label>
-            {t.keyName}
-            <input
-              value={adding.name}
-              onChange={(e) => setAdding({ ...adding, name: e.target.value })}
-              required
-              maxLength={64}
-            />
-          </label>
-          <label className="inline">
-            <input
-              type="checkbox"
-              checked={adding.import}
-              onChange={(e) => {
-                setConfirmPerms(null);
-                setAdding({ ...adding, import: e.target.checked });
-              }}
-            />{" "}
-            {t.keyImport}
-          </label>
-          {confirmPerms !== null && (
-            <>
-              <p className="notice">{confirmPerms}</p>
-              <button type="button" className="danger" onClick={() => register(true)}>
-                {t.keyFixPerms}
-              </button>
-            </>
-          )}
-          <div className="row">
-            <button type="submit">{t.save}</button>
-            <button type="button" onClick={() => setAdding(null)}>
-              {t.cancel}
-            </button>
-          </div>
-        </form>
+          onCancel={() => setAdding(false)}
+        />
       )}
 
       {selected && (

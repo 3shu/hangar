@@ -12,11 +12,15 @@ import {
 } from "../../bindings";
 import { errorText, t } from "../../i18n";
 import { emptyForm, fromServer, toInput, type Form } from "./form";
+import { KeyForm } from "./KeyForm";
 import { KeyPanel } from "./KeyPanel";
 import { TransferSection } from "../transfers/TransferSection";
 import { TunnelSection } from "../tunnels/TunnelSection";
 import { DATA_CHANGED } from "../config/ConfigSection";
 import { vpnPolicy } from "../vpn/policy";
+
+/** Opción del selector que abre el alta de llave; no es un id. */
+const NEW_KEY = "new";
 
 const ENVS: Environment[] = ["development", "staging", "production"];
 
@@ -58,6 +62,7 @@ export function ServerPanel() {
   const [switching, setSwitching] = useState(false);
   // `id: null` = alta nueva.
   const [editing, setEditing] = useState<{ id: number | null; form: Form } | null>(null);
+  const [addingKey, setAddingKey] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [effective, setEffective] = useState<EffectiveConfig_Serialize | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -90,6 +95,7 @@ export function ServerPanel() {
 
   const open = (id: number | null, form: Form) => {
     setEditing({ id, form });
+    setAddingKey(false);
     setConfirmDelete(false);
     setEffective(null);
     setNotice(null);
@@ -336,15 +342,36 @@ export function ServerPanel() {
           )}
           <label>
             {t.serverKey}
-            <select value={f.keyId} onChange={(e) => set({ keyId: e.target.value })}>
+            <select
+              value={addingKey ? NEW_KEY : f.keyId}
+              onChange={(e) => {
+                const v = e.target.value;
+                setAddingKey(v === NEW_KEY);
+                if (v !== NEW_KEY) set({ keyId: v });
+              }}
+            >
               <option value="">{t.serverKeyNone}</option>
               {keys.map((k) => (
                 <option key={k.id} value={k.id}>
                   {k.name}
                 </option>
               ))}
+              <option value={NEW_KEY}>{t.serverKeyNew}</option>
             </select>
           </label>
+          {addingKey && (
+            <KeyForm
+              onDone={async (k) => {
+                await refresh();
+                setAddingKey(false);
+                // Solo en el servidor donde se pidió, por si se abrió otro entretanto.
+                setEditing((e) =>
+                  e && e.id === editing.id ? { ...e, form: { ...e.form, keyId: k.id.toString() } } : e,
+                );
+              }}
+              onCancel={() => setAddingKey(false)}
+            />
+          )}
           <label>
             {t.serverVpn}
             <select value={f.vpnProfile} onChange={(e) => set({ vpnProfile: e.target.value })}>
@@ -375,7 +402,10 @@ export function ServerPanel() {
             <textarea value={f.notes} onChange={(e) => set({ notes: e.target.value })} rows={3} maxLength={4000} />
           </label>
           <div className="row">
-            <button type="submit">{t.save}</button>
+            {/* Con el alta de llave abierta, guardar dejaría el servidor sin ella. */}
+            <button type="submit" disabled={addingKey}>
+              {t.save}
+            </button>
             <button type="button" onClick={() => setEditing(null)}>
               {t.cancel}
             </button>
