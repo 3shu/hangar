@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { commands, tauriEvents, type Server_Serialize } from "./bindings";
 import { ActivityView } from "./features/activity/ActivityView";
-import { ConfigSection } from "./features/config/ConfigSection";
-import { ShortcutSetting } from "./features/launcher/ShortcutSetting";
 import { RepoView } from "./features/repos/RepoView";
 import { affectedServers, runningItems } from "./features/shell/running";
 import { Dialog } from "./features/shell/Dialog";
@@ -15,17 +13,19 @@ import { ServerList } from "./features/servers/ServerList";
 import { ServerSummary } from "./features/servers/ServerSummary";
 import { useServers } from "./features/servers/useServers";
 import { BottomPanel, type PanelState } from "./features/shell/BottomPanel";
+import { FirstRun } from "./features/shell/FirstRun";
 import { currentServer, initialNav, openSection, selectServer } from "./features/shell/nav";
 import { RunningNow } from "./features/shell/RunningNow";
+import { SettingsView } from "./features/shell/SettingsView";
 import { Sidebar } from "./features/shell/Sidebar";
-import { requestSsh } from "./features/terminal/openSsh";
+import { requestLocalTerminal, requestSsh } from "./features/terminal/openSsh";
 import { TerminalWorkspace, type OpenTab } from "./features/terminal/Workspace";
 import { useTransfers } from "./features/transfers/useTransfers";
 import { useTunnels } from "./features/tunnels/useTunnels";
 import { activeProfile, profileLabel, vpnPolicy } from "./features/vpn/policy";
 import { useVpn } from "./features/vpn/useVpn";
 import { VpnForm } from "./features/vpn/VpnForm";
-import { VpnProfiles, type Drop } from "./features/vpn/VpnProfiles";
+import type { Drop } from "./features/vpn/VpnProfiles";
 import { errorText, t } from "./i18n";
 
 const openTerminal = (s: Server_Serialize) => requestSsh({ id: s.id, name: s.name, env: s.environment });
@@ -116,11 +116,7 @@ export default function App() {
             {nav.section === "activity" && <ActivityView />}
             {nav.section === "keys" && <KeyView keys={servers.keys} onChange={servers.refresh} />}
             {nav.section === "settings" && (
-              <>
-                <VpnProfiles vpn={vpn} pendingDrop={drop} onDropHandled={dropHandled} />
-                <ShortcutSetting />
-                <ConfigSection />
-              </>
+              <SettingsView vpn={vpn} pendingDrop={drop} onDropHandled={dropHandled} />
             )}
           </div>
         )}
@@ -161,23 +157,39 @@ export default function App() {
               onDismiss={() => setReachOf(null)}
             />
           )}
-          <TerminalWorkspace nav={nav} setNav={setNav} onTabs={setTabs} hidden={nav.section !== null} autoOpen>
-            {server ? (
-              <ServerSummary server={server} policy={policy} onOpenTerminal={() => openTerminal(server)}>
-                <VpnForm
-                  key={server.vpnProfile}
-                  status={vpn.status}
-                  profiles={vpn.profiles}
-                  fixed={server.vpnProfile}
-                  affected={affected}
+          {/* Hasta saber si hay servidores no se decide si abrir una terminal. */}
+          {servers.loaded && (
+            <TerminalWorkspace
+              nav={nav}
+              setNav={setNav}
+              onTabs={setTabs}
+              hidden={nav.section !== null}
+              autoOpen={servers.servers.length > 0 || servers.error !== null}
+            >
+              {server ? (
+                <ServerSummary server={server} policy={policy} onOpenTerminal={() => openTerminal(server)}>
+                  <VpnForm
+                    key={server.vpnProfile}
+                    status={vpn.status}
+                    profiles={vpn.profiles}
+                    fixed={server.vpnProfile}
+                    affected={affected}
+                  />
+                </ServerSummary>
+              ) : servers.servers.length === 0 && !servers.error && tabs.length === 0 ? (
+                <FirstRun
+                  onImport={() => setDialog("import")}
+                  onAdd={() => edit(null)}
+                  onSection={(x) => setNav((n) => openSection(n, x))}
+                  onTerminal={requestLocalTerminal}
                 />
-              </ServerSummary>
-            ) : (
-              <div className="empty-area">
-                <p>{t.noTerminal}</p>
-              </div>
-            )}
-          </TerminalWorkspace>
+              ) : (
+                <div className="empty-area">
+                  <p>{t.noTerminal}</p>
+                </div>
+              )}
+            </TerminalWorkspace>
+          )}
           {server && (
             <BottomPanel
               key={`panel-${server.id}`}

@@ -24,3 +24,7 @@ export interface OpenRepoDetail {
 export function requestRepoTerminal(detail: OpenRepoDetail): void {
   window.dispatchEvent(new CustomEvent<OpenRepoDetail>(OPEN_REPO, { detail }));
 }
+
+export const OPEN_LOCAL = "hangar:open-local";
+
+export const requestLocalTerminal = () => window.dispatchEvent(new Event(OPEN_LOCAL));

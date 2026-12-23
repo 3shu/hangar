@@ -58,8 +58,20 @@ body,
   flex: 1;
   height: auto;
 }
-.notice {
-  color: #bbb;
+.vpn-state {
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: #444;
+}
+.vpn-state.connected {
+  background: #2e6b3a;
+}
+.vpn-state.connecting,
+.vpn-state.reconnecting {
+  background: #7a6420;
+}
+.vpn-state.error {
+  background: #7a2a2a;
 }
 .main {
   flex: 1;
@@ -68,135 +80,6 @@ body,
 }
 .main .workspace {
   min-width: 0;
-}
-.side {
-  width: 220px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  background: #232323;
-  border-right: 1px solid #333;
-}
-.servers {
-  flex: 1 1 0;
-  min-height: 0;
-  overflow-y: auto;
-  font-size: 12px;
-}
-.servers.repos {
-  border-top: 1px solid #333;
-}
-.repo-path {
-  color: #888;
-  word-break: break-all;
-}
-.repo-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.servers header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 6px 8px;
-  color: #aaa;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-.servers ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.servers li.empty {
-  padding: 4px 8px;
-  color: #777;
-}
-.servers li > button {
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 6px;
-  border: none;
-  border-radius: 0;
-  background: none;
-  text-align: left;
-}
-.servers li > button.selected,
-.servers li > button:hover {
-  background: #2f2f2f;
-}
-.server-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.servers button,
-.servers input,
-.servers select,
-.servers textarea {
-  font: inherit;
-  color: #ddd;
-  background: #333;
-  border: 1px solid #444;
-  border-radius: 4px;
-  padding: 3px 6px;
-}
-.servers header button {
-  background: none;
-  border: none;
-  font-size: 15px;
-  cursor: pointer;
-}
-.server-form {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  border-top: 1px solid #333;
-}
-.server-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  color: #aaa;
-}
-.server-form label.inline,
-.server-form fieldset label {
-  flex-direction: row;
-  align-items: center;
-}
-.server-form fieldset {
-  display: flex;
-  gap: 10px;
-  border: none;
-  margin: 0;
-  padding: 0;
-}
-.server-form .row {
-  display: flex;
-  gap: 4px;
-}
-.server-form .row label {
-  flex: 1;
-  min-width: 0;
-}
-.server-form .row label.port {
-  flex: 0 0 56px;
-}
-.server-form input:not([type]),
-.server-form select,
-.server-form textarea {
-  width: 100%;
-  box-sizing: border-box;
-}
-.servers button.danger {
-  background: #7a2a2a;
-}
-.servers .notice {
-  margin: 4px 8px;
 }
 .env-badge {
   flex-shrink: 0;
@@ -213,20 +96,6 @@ body,
 .env-badge.production {
   background: #8a2a2a;
   color: #fff;
-}
-.keys {
-  border-top: 1px solid #333;
-}
-.keys small,
-.key-check {
-  color: #888;
-}
-.server-form code {
-  word-break: break-all;
-  color: #aaa;
-}
-.servers .warn {
-  color: #e0b050;
 }
 /* Ventana de la barra de menú (ADR-013). */
 .compact {
@@ -298,40 +167,9 @@ body,
 .launcher li.selected {
   background: #2f4f7f;
 }
-.launcher .hint,
-.shortcut-setting .error-x {
+.launcher .hint {
   color: #999;
   font-size: 12px;
-}
-.shortcut-setting {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 6px;
-  font-size: 12px;
-}
-.shortcut-setting input {
-  width: 110px;
-}
-.activity-item {
-  display: flex;
-  flex-direction: column;
-  padding: 3px 8px;
-  border-left: 2px solid transparent;
-}
-.activity-item.ok {
-  border-left-color: #3a7;
-}
-.activity-item.error {
-  border-left-color: #c44;
-}
-.activity-detail {
-  color: #c99;
-  word-break: break-word;
-}
-.activity input[type="number"] {
-  width: 5em;
 }
 
 /* Controles compartidos de la ventana principal (ADR-020). */
@@ -942,6 +780,12 @@ body,
   flex-direction: column;
   background: var(--term);
 }
+/* Centra, y si no cabe empieza arriba en vez de cortarse. */
+.empty-area::before,
+.empty-area::after {
+  content: "";
+  margin: auto;
+}
 .empty-area {
   position: absolute;
   inset: 0;
@@ -949,7 +793,6 @@ body,
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: 12px;
   background: var(--term);
   color: var(--muted);
@@ -1108,7 +951,6 @@ body,
   box-sizing: border-box;
   width: 460px;
   max-width: 100%;
-  margin: auto;
   padding: 16px 24px;
   display: flex;
   flex-direction: column;
@@ -1293,6 +1135,49 @@ body,
   overflow-wrap: anywhere;
 }
 
+.settings {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.setting + .setting {
+  border-top: 1px solid var(--line);
+}
+.form.inline-form {
+  align-items: flex-end;
+}
+.form.inline-form input {
+  max-width: 420px;
+}
+.form.inline-form input.short {
+  max-width: 180px;
+}
+.card.first-run {
+  width: 560px;
+}
+.first-run h1 {
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 650;
+}
+.first-run ul {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.first-run li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.first-run li h2 {
+  font-size: 13px;
+  line-height: 18px;
+}
+
 @media (max-width: 960px) {
   :root {
     --side: 200px;
@@ -1338,6 +1223,10 @@ body,
   }
   .pane-group .pane {
     overflow: visible;
+  }
+  .settings > * {
+    max-width: 880px;
+    box-sizing: border-box;
   }
 }
 @media (max-height: 600px) {

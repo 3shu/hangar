@@ -3,7 +3,8 @@ import "@xterm/xterm/css/xterm.css";
 import { commands, events } from "../../bindings";
 import { EnvBadge } from "../servers/EnvBadge";
 import { errorText, t } from "../../i18n";
-import { OPEN_REPO, OPEN_SSH, type OpenRepoDetail, type OpenSshDetail } from "./openSsh";
+import { OPEN_REPO, OPEN_LOCAL,
+  OPEN_SSH, type OpenRepoDetail, type OpenSshDetail } from "./openSsh";
 import { activateTab, closeTab, type Nav, type TabRef } from "../shell/nav";
 import { TermSession } from "./session";
 import { parseTabs, type SavedTab } from "./tabs";
@@ -46,13 +47,15 @@ interface Props {
   onTabs: (tabs: OpenTab[]) => void;
   /** `App` la tiene oculta, no desmontada (ADR-020): no hay que medir ni enfocar. */
   hidden: boolean;
-  /** Abrir una terminal local si no hay ninguna que restaurar. */
+  /** Abrir una terminal local al montar si no hay ninguna que restaurar. */
   autoOpen: boolean;
   /** Se muestra en lugar de la terminal cuando no hay pestaña activa. */
   children: ReactNode;
 }
 
 export function TerminalWorkspace({ nav, setNav, onTabs, hidden, autoOpen, children }: Props) {
+  // Solo cuenta al montar: añadir el primer servidor no debe abrir una terminal sola.
+  const [openAtStart] = useState(autoOpen);
   const hostRef = useRef<HTMLDivElement>(null);
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -91,13 +94,15 @@ export function TerminalWorkspace({ nav, setNav, onTabs, hidden, autoOpen, child
       const { id, name } = (e as CustomEvent<OpenRepoDetail>).detail;
       openWith((host) => TermSession.openRepo(host, id), { serverId: null, label: name });
     };
+    window.addEventListener(OPEN_LOCAL, openNew);
     window.addEventListener(OPEN_SSH, onSsh);
     window.addEventListener(OPEN_REPO, onRepo);
     return () => {
+      window.removeEventListener(OPEN_LOCAL, openNew);
       window.removeEventListener(OPEN_SSH, onSsh);
       window.removeEventListener(OPEN_REPO, onRepo);
     };
-  }, [openWith]);
+  }, [openWith, openNew]);
 
   const close = (tab: Tab) => {
     // ponytail: sin confirmación si hay un proceso en primer plano (spec 6.3); necesita
@@ -117,12 +122,12 @@ export function TerminalWorkspace({ nav, setNav, onTabs, hidden, autoOpen, child
     restore(host).then((sessions) => {
       if (!live || counter.current > 0) return;
       sessions.forEach(([session, tab]) => add(session, tab));
-      if (sessions.length === 0 && autoOpen) openNew();
+      if (sessions.length === 0 && openAtStart) openNew();
     });
     return () => {
       live = false;
     };
-  }, [add, openNew, autoOpen]);
+  }, [add, openNew, openAtStart]);
 
   useEffect(() => {
     const off = events.terminalExited.listen(({ payload }) => {
