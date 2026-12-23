@@ -13,8 +13,8 @@ interface Props {
   onCheck: () => void;
   onEdit: () => void;
   onOpenTerminal: () => void;
-  /** Conectar o cambiar a la VPN requerida. */
-  onVpn: () => void;
+  /** Conectar o cambiar a la VPN requerida; sin él, el formulario ya está a la vista. */
+  onVpn?: () => void;
 }
 
 /** Cabecera del servidor seleccionado: qué es, su VPN y las acciones. */
@@ -81,25 +81,27 @@ export function ServerHeader({ server, policy, checking, onCheck, onEdit, onOpen
   );
 }
 
-function VpnState({ policy, onVpn }: { policy: VpnPolicy; onVpn: () => void }) {
+function VpnState({ policy, onVpn }: { policy: VpnPolicy; onVpn?: () => void }) {
   if (policy.kind === "none") return null;
   const ok = policy.kind === "ok" || policy.kind === "pending";
   return (
     <div className={ok ? "vpn-need roomy" : "vpn-need"}>
       <span className="label">{t.serverVpn}</span>
-      {policy.kind === "switch" ? (
+      {policy.kind === "switch" && onVpn ? (
         <button type="button" className="link error-text" onClick={onVpn}>
           <Status tone="error" />
           {t.vpnNotConnected(profileLabel(policy.required))}
         </button>
       ) : (
-        <span className={policy.kind === "missing" ? "state error-text" : "state"}>
+        <span className={ok ? "state" : "state error-text"}>
           <Status tone={policy.kind === "ok" ? "on" : policy.kind === "pending" ? "busy" : "error"} />
           {policy.kind === "ok"
             ? t.vpnIsConnected(profileLabel(policy.required))
             : policy.kind === "pending"
               ? t.serverVpnPending
-              : t.serverVpnMissing(profileLabel(policy.required))}
+              : policy.kind === "switch"
+                ? t.vpnNotConnected(profileLabel(policy.required))
+                : t.serverVpnMissing(profileLabel(policy.required))}
         </span>
       )}
     </div>

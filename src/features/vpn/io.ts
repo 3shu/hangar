@@ -1,7 +1,8 @@
 import { commands, events } from "../../bindings";
+import type { VpnIo } from "./switch";
 
 /** Espera a que la VPN quede apagada tras pedir la desconexión (máx. 15 s). */
-export function disconnectAndWait(): Promise<void> {
+function disconnectAndWait(): Promise<void> {
   return new Promise((resolve, reject) => {
     const off = events.vpnStatus.listen(({ payload }) => {
       if (payload.state === "disconnected" || payload.state === "error") done(resolve);
@@ -16,3 +17,11 @@ export function disconnectAndWait(): Promise<void> {
     off.then(() => commands.vpnDisconnect());
   });
 }
+
+export const vpnIo: VpnIo = {
+  disconnectAndWait,
+  // Sin contraseña, Rust usa la de Keychain. El código nunca se guarda.
+  connect: async (id, { user, password, otp, remember }) => {
+    await commands.vpnConnect(id, user || null, password || null, otp || null, remember && !!password);
+  },
+};

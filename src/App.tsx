@@ -1,9 +1,11 @@
-import { useState } from "react";
-import { commands, type Server_Serialize } from "./bindings";
+import { useCallback, useEffect, useState } from "react";
+import { commands, tauriEvents, type Server_Serialize } from "./bindings";
 import { ActivityPanel } from "./features/activity/ActivityPanel";
 import { ConfigSection } from "./features/config/ConfigSection";
 import { ShortcutSetting } from "./features/launcher/ShortcutSetting";
 import { RepoPanel } from "./features/repos/RepoPanel";
+import { affectedServers, runningItems } from "./features/shell/running";
+import { Dialog } from "./features/shell/Dialog";
 import { ImportDialog } from "./features/servers/ImportDialog";
 import { KeyPanel } from "./features/servers/KeyPanel";
 import { ReachBanner, type Check } from "./features/servers/ReachBanner";
@@ -15,16 +17,15 @@ import { useServers } from "./features/servers/useServers";
 import { BottomPanel, type PanelState } from "./features/shell/BottomPanel";
 import { currentServer, initialNav, openSection, selectServer } from "./features/shell/nav";
 import { RunningNow } from "./features/shell/RunningNow";
-import { runningItems } from "./features/shell/running";
 import { Sidebar } from "./features/shell/Sidebar";
 import { requestSsh } from "./features/terminal/openSsh";
 import { TerminalWorkspace, type OpenTab } from "./features/terminal/Workspace";
 import { useTransfers } from "./features/transfers/useTransfers";
 import { useTunnels } from "./features/tunnels/useTunnels";
-import { disconnectAndWait } from "./features/vpn/io";
-import { vpnPolicy } from "./features/vpn/policy";
+import { activeProfile, profileLabel, vpnPolicy } from "./features/vpn/policy";
 import { useVpn } from "./features/vpn/useVpn";
-import { VpnBar } from "./features/vpn/VpnBar";
+import { VpnForm } from "./features/vpn/VpnForm";
+import { VpnProfiles, type Drop } from "./features/vpn/VpnProfiles";
 import { errorText, t } from "./i18n";
 
 const openTerminal = (s: Server_Serialize) => requestSsh({ id: s.id, name: s.name, env: s.environment });
@@ -37,6 +38,9 @@ export default function App() {
   const [dialog, setDialog] = useState<{ id: number | null } | "import" | null>(null);
   // Atado al id: una comprobación lenta de A no debe mostrarse bajo B.
   const [reachOf, setReachOf] = useState<{ id: number; r: Check | "checking" } | null>(null);
+  // `{ fixed: null }` = elegir el perfil en el formulario.
+  const [vpnDialog, setVpnDialog] = useState<{ fixed: string | null } | null>(null);
+  const [drop, setDrop] = useState<Drop | null>(null);
   const servers = useServers();
   const vpn = useVpn();
   const tunnels = useTunnels();
@@ -58,20 +62,28 @@ export default function App() {
     setReachOf((cur) => (cur?.id === id ? { id, r } : cur));
   };
 
-  const switchVpn = async (id: number, required: string, active: string | null) => {
-    try {
-      if (active) await disconnectAndWait();
-      await commands.vpnConnect(required, null, null, null, false);
-    } catch (e) {
-      setReachOf({ id, r: { error: errorText(e) } });
-    }
-  };
+  // Soltar un .ovpn en cualquier vista abre Ajustes, donde están sus confirmaciones.
+  useEffect(() => {
+    const off = tauriEvents.dragDrop.listen(({ payload }) => {
+      const path = payload.paths.find((x) => x.endsWith(".ovpn"));
+      if (!path) return;
+      setNav((n) => openSection(n, "settings"));
+      setDrop({ path });
+    });
+    return () => {
+      off.then((f) => f());
+    };
+  }, []);
+  const dropHandled = useCallback(() => setDrop(null), []);
+  const closeVpn = useCallback(() => setVpnDialog(null), []);
 
+  const active = activeProfile(vpn.status);
+  const items = runningItems(servers.servers, tunnels.tunnels, transfers.transfers, transfers.progress);
+  const affected = affectedServers(servers.servers, active, items, tabs);
   const policy = vpnPolicy(server?.vpnProfile ?? null, vpn.status, vpn.profiles);
 
   return (
     <main className="app">
-      <VpnBar />
       <div className="main">
         <Sidebar section={nav.section} onSection={(x) => setNav((n) => openSection(n, x))}>
           <ServerList
@@ -85,12 +97,17 @@ export default function App() {
           />
           <RunningNow
             vpn={vpn.status}
-            items={runningItems(servers.servers, tunnels.tunnels, transfers.transfers, transfers.progress)}
+            items={items}
             onItem={(x) => {
               select(x.serverId);
               setPanel({ tab: x.kind === "tunnel" ? "tunnels" : "transfers", open: true });
             }}
-            onVpn={() => commands.vpnDisconnect()}
+            onVpn={() => {
+              const { state } = vpn.status; // y no `active`: una VPN adoptada puede no traer perfil
+              if (state !== "disconnected" && state !== "error") commands.vpnDisconnect();
+              else if (vpn.profiles.length > 0) setVpnDialog({ fixed: null });
+              else setNav((n) => openSection(n, "settings"));
+            }}
           />
         </Sidebar>
         {nav.section !== null && (
@@ -104,6 +121,7 @@ export default function App() {
             )}
             {nav.section === "settings" && (
               <>
+                <VpnProfiles vpn={vpn} pendingDrop={drop} onDropHandled={dropHandled} />
                 <ShortcutSetting />
                 <ConfigSection />
               </>
@@ -121,9 +139,11 @@ export default function App() {
               onCheck={() => check(server.id)}
               onEdit={() => edit(server.id)}
               onOpenTerminal={() => openTerminal(server)}
-              onVpn={() => {
-                if (policy.kind === "switch") switchVpn(server.id, policy.required, policy.active);
-              }}
+              onVpn={
+                policy.kind === "switch" && nav.tabId !== null
+                  ? () => setVpnDialog({ fixed: policy.required })
+                  : undefined
+              }
             />
           ) : (
             tab && (
@@ -147,7 +167,15 @@ export default function App() {
           )}
           <TerminalWorkspace nav={nav} setNav={setNav} onTabs={setTabs} hidden={nav.section !== null} autoOpen>
             {server ? (
-              <ServerSummary server={server} onOpenTerminal={() => openTerminal(server)} />
+              <ServerSummary server={server} policy={policy} onOpenTerminal={() => openTerminal(server)}>
+                <VpnForm
+                  key={server.vpnProfile}
+                  status={vpn.status}
+                  profiles={vpn.profiles}
+                  fixed={server.vpnProfile}
+                  affected={affected}
+                />
+              </ServerSummary>
             ) : (
               <div className="empty-area">
                 <p>{t.noTerminal}</p>
@@ -167,6 +195,21 @@ export default function App() {
           )}
         </div>
       </div>
+      {vpnDialog && (
+        <Dialog
+          title={vpnDialog.fixed && active ? t.vpnSwitchTitle(profileLabel(vpnDialog.fixed)) : t.vpnConnectTitle}
+          onClose={closeVpn}
+        >
+          <VpnForm
+            status={vpn.status}
+            profiles={vpn.profiles}
+            fixed={vpnDialog.fixed}
+            affected={affected}
+            onDone={closeVpn}
+            onCancel={closeVpn}
+          />
+        </Dialog>
+      )}
       {dialog === "import" && <ImportDialog onDone={servers.refresh} onClose={() => setDialog(null)} />}
       {dialog !== null && dialog !== "import" && (
         <ServerDialog

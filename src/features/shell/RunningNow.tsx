@@ -1,5 +1,5 @@
 import type { VpnStatus_Serialize } from "../../bindings";
-import { t } from "../../i18n";
+import { describeMsg, t } from "../../i18n";
 import { profileLabel } from "../vpn/policy";
 import { Status, type Tone } from "./icons";
 import type { RunningItem } from "./running";
@@ -43,6 +43,11 @@ export function RunningNow({ vpn, items, onItem, onVpn }: Props) {
           {idle ? t.vpnConnect : t.vpnDisconnect}
         </button>
       </div>
+      {vpn.state === "error" && vpn.detail && (
+        <p role="alert" className="error">
+          {describeMsg(vpn.detail)}
+        </p>
+      )}
       {/* La lista o los totales: lo decide el CSS según la altura. */}
       <ul>
         {items.length === 0 && <li className="hint">{t.runningNone}</li>}
