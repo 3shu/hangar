@@ -1,8 +1,11 @@
-import { useEffect, useState } from "react";
-import { commands, type AppError, type Direction, type TransferInput } from "../../bindings";
+import { useState } from "react";
+import { commands, type AppError, type Direction, type TransferInput, type TransferStatus } from "../../bindings";
 import { describeMsg, errorText, t } from "../../i18n";
+import { Status, type Tone } from "../shell/icons";
 import { describeTransfer, formatBytes } from "./format";
 import type { TransfersData } from "./useTransfers";
+
+const TONE: Record<TransferStatus, Tone> = { running: "busy", completed: "on", failed: "error", canceled: "off" };
 
 /** Transferencias rsync del servidor seleccionado (spec 7.5): lanzar, progreso,
  *  cancelar e historial. */
@@ -12,12 +15,6 @@ export function TransferSection({ serverId, data }: { serverId: number; data: Tr
   // Mensaje de NeedsConfirmation (Production): repetir con `confirmed`.
   const [confirm, setConfirm] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-
-  useEffect(() => {
-    setForm(null);
-    setConfirm(null);
-    setNotice(null);
-  }, [serverId]);
 
   const start = async (confirmed: boolean) => {
     if (!form) return;
@@ -48,29 +45,35 @@ export function TransferSection({ serverId, data }: { serverId: number; data: Tr
     }
   };
 
-  const set = (patch: Partial<NonNullable<typeof form>>) => setForm((f) => f && { ...f, ...patch });
+  const set = (patch: Partial<NonNullable<typeof form>>) => {
+    setConfirm(null); // la confirmación era para lo anterior
+    setForm((f) => f && { ...f, ...patch });
+  };
 
   return (
-    <section className="tunnels transfers">
-      <header>
-        <span>{t.transfers}</span>
-        <button
-          onClick={() => setForm({ direction: "upload", localPath: "", remotePath: "" })}
-          title={t.transferAdd}
-          aria-label={t.transferAdd}
-        >
-          +
-        </button>
-      </header>
+    <>
+      <div className="pane-head">
+        <h2>{t.transfers}</h2>
+        {!form && (
+          <button
+            type="button"
+            className="btn small"
+            onClick={() => setForm({ direction: "upload", localPath: "", remotePath: "" })}
+          >
+            {t.transferAdd}
+          </button>
+        )}
+      </div>
 
       {form && (
         <form
-          className="server-form"
+          className="form"
           onSubmit={(e) => {
             e.preventDefault();
             start(false);
           }}
         >
+          <div className="row wrap">
           <label>
             {t.transferDirectionLabel}
             <select value={form.direction} onChange={(e) => set({ direction: e.target.value as Direction })}>
@@ -98,62 +101,73 @@ export function TransferSection({ serverId, data }: { serverId: number; data: Tr
               spellCheck={false}
             />
           </label>
-          <small>{t.transferSlashHint}</small>
+          </div>
+          <p className="hint">{t.transferSlashHint}</p>
           {confirm !== null ? (
-            <div className="row">
-              <button type="button" className="danger" onClick={() => start(true)}>
+            <div className="actions">
+              <p role="alert" className="error-text state">
+                <Status tone="error" />
+                {t.transferConfirmHint(confirm)}
+              </p>
+              <span className="spacer" />
+              <button type="button" className="btn danger" onClick={() => start(true)}>
                 {t.transferConfirm}
               </button>
-              <button type="button" onClick={() => setConfirm(null)}>
+              <button type="button" className="btn" onClick={() => setConfirm(null)}>
                 {t.cancel}
               </button>
             </div>
           ) : (
-            <div className="row">
-              <button type="submit">{t.transferStart}</button>
-              <button type="button" onClick={() => setForm(null)}>
+            <div className="actions">
+              <button type="submit" className="btn primary">
+                {t.transferStart}
+              </button>
+              <button type="button" className="btn" onClick={() => setForm(null)}>
                 {t.cancel}
               </button>
             </div>
           )}
-          {confirm !== null && <p className="notice">{t.transferConfirmHint(confirm)}</p>}
         </form>
       )}
 
-      <ul>
-        {list.length === 0 && <li className="empty">{t.transferNone}</li>}
-        {list.map((x) => {
-          const p = data.progress.get(x.id);
-          return (
-            <li key={x.id}>
-              <div className="tunnel-head">
-                <span className={`transfer-status ${x.status}`}>{t.transferStatus[x.status]}</span>
-              </div>
-              <small title={describeTransfer(x)}>{describeTransfer(x)}</small>
-              {x.status === "running" && (
-                <>
-                  <progress max={100} value={p?.percent ?? 0} aria-label={t.transferStatus.running} />
-                  {p && (
-                    <small>
-                      {p.percent}% · {formatBytes(p.bytes)} · {p.rate} · {p.eta}
-                    </small>
-                  )}
-                  <div className="row">
-                    <button onClick={() => cancel(x.id)}>{t.transferCancel}</button>
-                  </div>
-                </>
-              )}
-              {x.status !== "running" && (
-                <small>
-                  {formatBytes(x.bytes)} · {new Date(x.startedAt * 1000).toLocaleString()}
-                </small>
-              )}
-              {x.error && <small className="tunnel-state failed">{describeMsg(x.error)}</small>}
-            </li>
-          );
-        })}
-      </ul>
-      {(notice ?? data.error) && <p className="notice">{notice ?? t.error(data.error!)}</p>}
-    </section>
+      {!form && (
+        <ul className="rows">
+          {list.length === 0 && <li className="hint">{t.transferNone}</li>}
+          {list.map((x) => {
+            const p = data.progress.get(x.id);
+            return (
+              <li key={x.id}>
+                <span className={x.status === "failed" ? "name error-text" : "name"}>
+                  <Status tone={TONE[x.status]} />
+                  {t.transferStatus[x.status]}
+                </span>
+                <span className="mono grow">{describeTransfer(x)}</span>
+                {x.status === "running" ? (
+                  <>
+                    <progress max={100} value={p?.percent ?? 0} aria-label={t.transferStatus.running} />
+                    <span className="state">
+                      {p ? `${p.percent}% · ${formatBytes(p.bytes)} · ${p.rate} · ${p.eta}` : "0%"}
+                    </span>
+                    <button type="button" className="btn small" onClick={() => cancel(x.id)}>
+                      {t.transferCancel}
+                    </button>
+                  </>
+                ) : (
+                  <span className={x.error ? "state error-text" : "state"}>
+                    {x.error ? describeMsg(x.error) : formatBytes(x.bytes)} ·{" "}
+                    {new Date(x.startedAt * 1000).toLocaleString()}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {(notice ?? data.error) && (
+        <p role="alert" className="error">
+          {notice ?? t.error(data.error!)}
+        </p>
+      )}
+    </>
   );
 }

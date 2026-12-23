@@ -33,6 +33,7 @@ export class TermSession {
     this.term = new Terminal({
       fontFamily: "Menlo, Monaco, monospace",
       fontSize: 13,
+      theme: { background: "#111214" }, // `--term` en styles.css
       scrollback: 10_000, // ADR-003
       cursorBlink: true,
       // ponytail: sin addons de enlaces ni de portapapeles: OSC 52 y la apertura de

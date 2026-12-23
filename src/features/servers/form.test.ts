@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emptyForm, fromServer, toInput } from "./form.ts";
+import { emptyForm, fromServer, toInput, describeTarget } from "./form.ts";
 
 test("formulario de host ida y vuelta", () => {
   const f = { ...emptyForm, name: "db", mode: "host" as const, host: "10.0.0.5", port: " 2222 ", user: "deploy" };
@@ -40,4 +40,10 @@ test("VPN requerida: \"\" ↔ null", () => {
   assert.equal(toInput({ ...f, vpnProfile: "" })?.vpnProfile, null);
   assert.equal(fromServer({ id: 1, ...input, keyId: null, vpnProfile: "corp-1" }).vpnProfile, "corp-1");
   assert.equal(fromServer({ id: 1, ...input, keyId: null, vpnProfile: null }).vpnProfile, "");
+});
+
+test("destino legible: alias, o usuario y puerto solo si están", () => {
+  assert.equal(describeTarget({ kind: "alias", alias: "bastion" }), "bastion");
+  assert.equal(describeTarget({ kind: "host", host: "a.example.com", user: "deploy", port: 2222 }), "deploy@a.example.com:2222");
+  assert.equal(describeTarget({ kind: "host", host: "a.example.com", user: null, port: null }), "a.example.com");
 });

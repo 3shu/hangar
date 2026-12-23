@@ -11,9 +11,9 @@ const profiles = ["corp-1", "lab-2"];
 
 test("política de VPN (spec 7.3)", () => {
   assert.deepEqual(vpnPolicy(null, st("connected", "corp-1"), profiles), { kind: "none" });
-  assert.deepEqual(vpnPolicy("corp-1", st("connected", "corp-1"), profiles), { kind: "ok" });
-  assert.deepEqual(vpnPolicy("corp-1", st("connecting", "corp-1"), profiles), { kind: "pending" });
-  assert.deepEqual(vpnPolicy("corp-1", st("reconnecting", "corp-1"), profiles), { kind: "pending" });
+  assert.deepEqual(vpnPolicy("corp-1", st("connected", "corp-1"), profiles), { kind: "ok", required: "corp-1" });
+  assert.deepEqual(vpnPolicy("corp-1", st("connecting", "corp-1"), profiles), { kind: "pending", required: "corp-1" });
+  assert.deepEqual(vpnPolicy("corp-1", st("reconnecting", "corp-1"), profiles), { kind: "pending", required: "corp-1" });
   assert.deepEqual(vpnPolicy("corp-1", st("connected", "lab-2"), profiles), {
     kind: "switch",
     required: "corp-1",

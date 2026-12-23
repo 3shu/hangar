@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import "@xterm/xterm/css/xterm.css";
 import { commands, events } from "../../bindings";
 import { EnvBadge } from "../servers/EnvBadge";
@@ -35,17 +35,24 @@ function restore(host: HTMLElement): Promise<[TermSession, SavedTab][]> {
   return restoring;
 }
 
+/** Lo que `App` sabe de cada pestaña. */
+export interface OpenTab extends TabRef {
+  label: string;
+}
+
 interface Props {
   nav: Nav;
   setNav: Dispatch<SetStateAction<Nav>>;
-  onTabs: (tabs: TabRef[]) => void;
+  onTabs: (tabs: OpenTab[]) => void;
   /** Oculta sin desmontar: las sesiones siguen vivas (ADR-020). */
   hidden: boolean;
   /** Abrir una terminal local si no hay ninguna que restaurar. */
   autoOpen: boolean;
+  /** Se muestra en lugar de la terminal cuando no hay pestaña activa. */
+  children: ReactNode;
 }
 
-export function TerminalWorkspace({ nav, setNav, onTabs, hidden, autoOpen }: Props) {
+export function TerminalWorkspace({ nav, setNav, onTabs, hidden, autoOpen, children }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -139,7 +146,7 @@ export function TerminalWorkspace({ nav, setNav, onTabs, hidden, autoOpen }: Pro
   useEffect(() => {
     const saved = tabs.map(({ id, serverId, label, env }): SavedTab => ({ id, serverId, label, env }));
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
-    onTabs(saved);
+    onTabs(tabs.map(({ id, serverId, label, n }) => ({ id, serverId, label: label ?? t.terminalTab(n) })));
   }, [tabs, onTabs]);
 
   // Las pestañas inactivas se ocultan, no se desmontan (ADR-003).
@@ -158,27 +165,14 @@ export function TerminalWorkspace({ nav, setNav, onTabs, hidden, autoOpen }: Pro
 
   return (
     <section className="workspace" style={hidden ? { display: "none" } : undefined}>
-      <nav className="tabs" role="tablist">
+      <div className="tabs" role="tablist" aria-label={t.terminals}>
         {tabs.map((tab) => (
-          <div
-            key={tab.id}
-            role="tab"
-            aria-selected={tab.id === nav.tabId}
-            className={tab.id === nav.tabId ? "tab active" : "tab"}
-            onClick={() => setNav((n) => activateTab(n, tab))}
-          >
-            <span className={tab.exited ? "tab-label exited" : "tab-label"}>
-              {tab.label ?? t.terminalTab(tab.n)}
-            </span>
-            {tab.env && <EnvBadge env={tab.env} />}
-            <button
-              className="tab-close"
-              aria-label={t.closeTerminal}
-              onClick={(e) => {
-                e.stopPropagation();
-                close(tab);
-              }}
-            >
+          <div key={tab.id} className={tab.id === nav.tabId ? "tab active" : "tab"}>
+            <button type="button" role="tab" aria-selected={tab.id === nav.tabId} onClick={() => setNav((n) => activateTab(n, tab))}>
+              <span className={tab.exited ? "tab-label exited" : "tab-label"}>{tab.label ?? t.terminalTab(tab.n)}</span>
+              {tab.env && <EnvBadge env={tab.env} />}
+            </button>
+            <button type="button" className="tab-close" aria-label={t.closeTerminal} title={t.closeTerminal} onClick={() => close(tab)}>
               ×
             </button>
           </div>
@@ -186,13 +180,18 @@ export function TerminalWorkspace({ nav, setNav, onTabs, hidden, autoOpen }: Pro
         <button className="tab-new" aria-label={t.newTerminal} title={t.newTerminal} onClick={openNew}>
           +
         </button>
-      </nav>
+      </div>
       {error && (
         <p role="alert" className="error">
           {t.error(error)}
         </p>
       )}
-      <div className={`term-area ${activeEnv ?? ""}`} ref={hostRef} />
+      {activeEnv && <div className={`env-strip ${activeEnv}`}>{t.serverEnv[activeEnv]}</div>}
+      {/* La terminal conserva su sitio debajo: así una sesión nueva mide bien al abrirse. */}
+      <div className="term-stack">
+        <div className="term-area" ref={hostRef} />
+        {nav.tabId === null && children}
+      </div>
     </section>
   );
 }
