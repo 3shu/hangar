@@ -127,8 +127,8 @@ pub fn server_effective_config(db: State<'_, Db>, id: u32) -> AppResult<Effectiv
 }
 
 /// Abre `ssh` al servidor en una pestaña de terminal: interactiva, así que aquí se
-/// acepta una host key nueva (R4). ControlMaster sin persistencia: esta sesión es
-/// el maestro y al cerrarla se cierra la conexión compartida.
+/// acepta una host key nueva (R4). Cada terminal tiene su conexión; la primera
+/// la ofrece además a rsync (ADR-018).
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub fn terminal_open_ssh(

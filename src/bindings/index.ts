@@ -55,8 +55,8 @@ export const commands = {
 	serverCheck: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<ReachResult_Serialize>("server_check", { id }, options),
 	/**
 	 * Abre `ssh` al servidor en una pestaña de terminal: interactiva, así que aquí se
-	 * acepta una host key nueva (R4). ControlMaster sin persistencia: esta sesión es
-	 * el maestro y al cerrarla se cierra la conexión compartida.
+	 * acepta una host key nueva (R4). Cada terminal tiene su conexión; la primera
+	 * la ofrece además a rsync (ADR-018).
 	 */
 	terminalOpenSsh: (id: number, cols: number, rows: number, output: Channel<ArrayBuffer>, options?: InvokeOptions) => __TAURI_INVOKE<number>("terminal_open_ssh", { id, cols, rows, output }, options),
 	keyList: (options?: InvokeOptions) => __TAURI_INVOKE<Key[]>("key_list", undefined, options),

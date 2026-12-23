@@ -54,3 +54,18 @@ Manual con `pnpm tauri dev`:
 | Fecha | Resultado | Notas |
 |-------|-----------|-------|
 | 2026-12-22 | OK | Revisión del usuario, sin fallos. Paso 3: `config_import not allowed on window "term-13-1"`; en `main` sí se ejecuta. |
+
+## Una conexión SSH por terminal (ADR-018)
+
+Automatizada, con Docker (`colima start`), cada prueba por separado:
+`cd src-tauri && cargo test --lib -- --ignored <prueba>`, con `contenedor_sshd`,
+`terminal_ssh_contenedor`, `dos_pestanas_contenedor`, `rsync_contenedor`,
+`tunel_local_contenedor` y `vertical_slice_contenedor`. El CI no las ejecuta.
+
+Manual con `pnpm tauri dev`: abrir dos terminales al mismo servidor y cerrar la primera;
+la segunda sigue respondiendo. Al abrir la segunda aparece «ControlSocket … already
+exists, disabling multiplexing»: es el aviso esperado, no un error.
+
+| Fecha | Resultado | Notas |
+|-------|-----------|-------|
+| 2026-12-22 | OK | Las seis pruebas con contenedor y la prueba manual del usuario, sin fallos. |

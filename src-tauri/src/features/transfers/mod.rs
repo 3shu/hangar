@@ -379,6 +379,29 @@ mod tests {
             matches!(&o, Outcome::Failed(Msg::Raw { text }) if text.contains("no-existe")),
             "{o:?}"
         );
+
+        // Directorio con subcarpeta y espacios, ida y vuelta.
+        let tree = dir.join("mi carpeta");
+        fs::create_dir_all(tree.join("sub dir")).unwrap();
+        fs::write(tree.join("a.txt"), "uno").unwrap();
+        fs::write(tree.join("sub dir/b ñ.txt"), "dos").unwrap();
+        let back = dir.join("vuelta");
+        fs::create_dir(&back).unwrap();
+        for (id, d, local, remote) in [
+            (5, Direction::Upload, &tree, "remota/"),
+            (6, Direction::Download, &back, "remota/mi carpeta"),
+        ] {
+            let (rx, _) = run(id, d, local.to_str().unwrap(), remote, None);
+            let (o, _) = rx.recv_timeout(Duration::from_secs(30)).unwrap();
+            assert_eq!(o, Outcome::Completed, "transferencia {id}");
+        }
+        let same = Command::new("diff")
+            .arg("-r")
+            .arg(&tree)
+            .arg(back.join("mi carpeta"))
+            .output()
+            .unwrap();
+        assert!(same.status.success(), "{same:?}");
         let _ = fs::remove_dir_all(&dir);
     }
 }

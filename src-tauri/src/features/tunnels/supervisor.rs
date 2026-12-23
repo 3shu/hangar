@@ -431,12 +431,10 @@ mod tests {
         wait_state(&t, 1, |s| matches!(s, TunnelState::Retrying { .. }));
         let started = Instant::now();
         t.stop(1);
+        let took = started.elapsed();
         let _ = Command::new("pkill").args(["-f", "sleep 3603"]).status();
-        assert!(
-            started.elapsed() < Duration::from_secs(1),
-            "{:?}",
-            started.elapsed()
-        );
+        // Margen para un CI cargado: si esperase al nieto serían 3603 s.
+        assert!(took < Duration::from_secs(5), "{took:?}");
     }
 
     #[test]
