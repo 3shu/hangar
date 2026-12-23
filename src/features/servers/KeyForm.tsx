@@ -39,7 +39,7 @@ export function KeyForm({ onDone, onCancel }: { onDone: (key: Key) => void; onCa
   };
 
   return (
-    <div className="server-form">
+    <div className="form">
       <label>
         {t.keyPath}
         <input
@@ -73,23 +73,27 @@ export function KeyForm({ onDone, onCancel }: { onDone: (key: Key) => void; onCa
             setConfirmPerms(null);
             setCopy(e.target.checked);
           }}
-        />{" "}
+        />
         {t.keyImport}
       </label>
       {confirmPerms !== null && (
         <>
-          <p className="notice">{confirmPerms}</p>
-          <button type="button" className="danger" disabled={!ready} onClick={() => register(true)}>
+          <p className="hint">{confirmPerms}</p>
+          <button type="button" className="btn danger" disabled={!ready} onClick={() => register(true)}>
             {t.keyFixPerms}
           </button>
         </>
       )}
-      {error && <p className="notice">{error}</p>}
-      <div className="row">
-        <button type="button" disabled={!ready} onClick={() => register(false)}>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      <div className="actions">
+        <button type="button" className="btn" disabled={!ready} onClick={() => register(false)}>
           {t.keyAdd}
         </button>
-        <button type="button" disabled={busy} onClick={onCancel}>
+        <button type="button" className="btn" disabled={busy} onClick={onCancel}>
           {t.cancel}
         </button>
       </div>
