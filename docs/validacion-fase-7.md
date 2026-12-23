@@ -100,7 +100,7 @@ desconexión funciona (22:03:10).
 3. **Suspensión con SSH abierto.** Con la VPN y una terminal SSH abiertas, suspender al menos
    5 minutos y reactivar. La VPN reconecta. A los 90 s, la terminal responde o muestra que
    terminó; no puede quedarse muda y sin aviso. La parte de la VPN ya consta en los logs
-   (2026-12-22 23:35:35, conectada de nuevo en 6 s); falta la de SSH.
+   (2026-12-22 23:35:35, conectada de nuevo en 6 s).
 4. **Ventana oculta durante una transferencia.** Iniciar la subida de un archivo grande
    (`mkfile 1g /tmp/hangar-1g`), cerrar la ventana principal y volver a mostrarla desde el Dock
    al cabo de un rato. La transferencia siguió y termina como completada.
@@ -110,6 +110,6 @@ desconexión funciona (22:03:10).
 | 2026-12-23 | Cambio de host key en la terminal | OK | Con `StrictHostKeyChecking=no` la prueba falla, como debe. |
 | 2026-12-23 | VPN tras cierre abrupto | OK | Por los logs del 2026-12-22. |
 | | Launcher | Pendiente | |
-| | Caída de la VPN | Pendiente | Ningún log registra todavía `VpnNoNetwork`. |
-| | Suspensión con SSH abierto | Pendiente | |
-| | Ventana oculta en una transferencia | Pendiente | |
+| 2026-12-23 | Caída de la VPN | OK | Comprobado por el usuario. |
+| 2026-12-23 | Suspensión con SSH abierto | OK | Comprobado por el usuario. |
+| 2026-12-23 | Ventana oculta en una transferencia | OK | Comprobado por el usuario. |
