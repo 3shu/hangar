@@ -1146,6 +1146,153 @@ body,
   overflow-wrap: anywhere;
 }
 
+/* Secciones a pantalla completa. */
+.section {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.section-head {
+  flex: none;
+  box-sizing: border-box;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.section-head h1 {
+  flex: 1;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 650;
+}
+.app .section-note {
+  padding: 8px 16px;
+}
+.select {
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--field-line);
+  border-radius: 6px;
+  background: var(--on-primary);
+  color: var(--text);
+  font: inherit;
+}
+.split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.split-list {
+  flex: none;
+  box-sizing: border-box;
+  width: var(--list);
+  overflow-y: auto;
+  padding: 8px;
+  border-right: 1px solid var(--line);
+}
+.split-detail {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.split-detail > * {
+  flex: none;
+}
+.split-detail > h2 {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 650;
+}
+.split-detail > .facts,
+.split-detail > .actions {
+  max-width: 720px;
+}
+.split-detail .facts dt {
+  flex-basis: 170px;
+}
+.pick-list,
+.checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pick-list li.hint {
+  padding: 8px;
+}
+.pick-list button {
+  box-sizing: border-box;
+  width: 100%;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.pick-list button:hover {
+  background: var(--hover);
+}
+.pick-list button[aria-current] {
+  background: var(--selected);
+}
+.pick-list .hint {
+  font-size: 12px;
+}
+.checks {
+  display: grid;
+  gap: 6px;
+}
+.actions.wrap {
+  flex-wrap: wrap;
+}
+.wrap-any {
+  overflow-wrap: anywhere;
+}
+.table-area {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.table-area table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table-area th {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.table-area th,
+.table-area td {
+  padding: 8px 16px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+.table-area td:first-child {
+  white-space: nowrap;
+}
+.table-area td:last-child {
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 960px) {
   :root {
     --side: 200px;

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { commands, tauriEvents, type Server_Serialize } from "./bindings";
-import { ActivityPanel } from "./features/activity/ActivityPanel";
+import { ActivityView } from "./features/activity/ActivityView";
 import { ConfigSection } from "./features/config/ConfigSection";
 import { ShortcutSetting } from "./features/launcher/ShortcutSetting";
-import { RepoPanel } from "./features/repos/RepoPanel";
+import { RepoView } from "./features/repos/RepoView";
 import { affectedServers, runningItems } from "./features/shell/running";
 import { Dialog } from "./features/shell/Dialog";
 import { ImportDialog } from "./features/servers/ImportDialog";
-import { KeyPanel } from "./features/servers/KeyPanel";
+import { KeyView } from "./features/servers/KeyView";
 import { ReachBanner, type Check } from "./features/servers/ReachBanner";
 import { ServerDialog } from "./features/servers/ServerDialog";
 import { ServerHeader } from "./features/servers/ServerHeader";
@@ -112,13 +112,9 @@ export default function App() {
         </Sidebar>
         {nav.section !== null && (
           <div className="area section-area">
-            {nav.section === "repos" && <RepoPanel />}
-            {nav.section === "activity" && <ActivityPanel />}
-            {nav.section === "keys" && (
-              <aside className="servers">
-                <KeyPanel keys={servers.keys} onChange={servers.refresh} />
-              </aside>
-            )}
+            {nav.section === "repos" && <RepoView />}
+            {nav.section === "activity" && <ActivityView />}
+            {nav.section === "keys" && <KeyView keys={servers.keys} onChange={servers.refresh} />}
             {nav.section === "settings" && (
               <>
                 <VpnProfiles vpn={vpn} pendingDrop={drop} onDropHandled={dropHandled} />
