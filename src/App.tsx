@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { ActivityPanel } from "./features/activity/ActivityPanel";
 import { ConfigSection } from "./features/config/ConfigSection";
 import { ShortcutSetting } from "./features/launcher/ShortcutSetting";
+import { initialNav, type TabRef } from "./features/shell/nav";
 import { RepoPanel } from "./features/repos/RepoPanel";
 import { ServerPanel } from "./features/servers/ServerPanel";
 import { TerminalWorkspace } from "./features/terminal/Workspace";
@@ -11,6 +13,8 @@ import { VpnBar } from "./features/vpn/VpnBar";
 import { useVpn } from "./features/vpn/useVpn";
 
 export default function App() {
+  const [nav, setNav] = useState(initialNav);
+  const [, setTabs] = useState<TabRef[]>([]);
   const servers = useServers();
   const vpn = useVpn();
   const tunnels = useTunnels();
@@ -26,7 +30,7 @@ export default function App() {
           <ShortcutSetting />
           <ConfigSection />
         </div>
-        <TerminalWorkspace />
+        <TerminalWorkspace nav={nav} setNav={setNav} onTabs={setTabs} hidden={false} autoOpen />
       </div>
     </main>
   );

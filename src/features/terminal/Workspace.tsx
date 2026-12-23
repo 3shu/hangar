@@ -1,55 +1,70 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import "@xterm/xterm/css/xterm.css";
-import { commands, events, type Environment } from "../../bindings";
+import { commands, events } from "../../bindings";
 import { EnvBadge } from "../servers/EnvBadge";
 import { errorText, t } from "../../i18n";
 import { OPEN_REPO, OPEN_SSH, type OpenRepoDetail, type OpenSshDetail } from "./openSsh";
+import { activateTab, closeTab, type Nav, type TabRef } from "../shell/nav";
 import { TermSession } from "./session";
+import { parseTabs, type SavedTab } from "./tabs";
 
-interface Tab {
+/** `id` es el de la sesión en Rust; las locales no tienen servidor ni ambiente (spec 6.5). */
+interface Tab extends SavedTab {
   session: TermSession;
   n: number;
   exited: boolean;
-  /** Nombre del servidor en las pestañas ssh; tras recargar el webview vuelve a número. */
-  label?: string;
-  /** Ambiente del servidor (spec 6.5); las pestañas locales no tienen. */
-  env?: Environment;
 }
 
-// Ids de las sesiones vivas: sobreviven a una recarga del webview, no al cierre de la app.
+// Las pestañas vivas: sobreviven a una recarga del webview, no al cierre de la app.
 const STORAGE_KEY = "hangar.terminals";
 // StrictMode monta dos veces en desarrollo: restaurar una sola vez.
-let restoring: Promise<TermSession[]> | null = null;
+let restoring: Promise<[TermSession, SavedTab][]> | null = null;
 
-function restore(host: HTMLElement): Promise<TermSession[]> {
+function restore(host: HTMLElement): Promise<[TermSession, SavedTab][]> {
   restoring ??= (async () => {
-    const ids: number[] = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "[]");
     const alive = await Promise.all(
-      ids.map((id) => TermSession.attach(host, id).catch(() => null)),
+      parseTabs(sessionStorage.getItem(STORAGE_KEY)).map((tab) =>
+        TermSession.attach(host, tab.id).then(
+          (s): [TermSession, SavedTab] => [s, tab],
+          () => null,
+        ),
+      ),
     );
-    return alive.filter((s): s is TermSession => s !== null);
+    return alive.filter((x) => x !== null);
   })();
   return restoring;
 }
 
-export function TerminalWorkspace() {
+interface Props {
+  nav: Nav;
+  setNav: Dispatch<SetStateAction<Nav>>;
+  onTabs: (tabs: TabRef[]) => void;
+  /** Oculta sin desmontar: las sesiones siguen vivas (ADR-020). */
+  hidden: boolean;
+  /** Abrir una terminal local si no hay ninguna que restaurar. */
+  autoOpen: boolean;
+}
+
+export function TerminalWorkspace({ nav, setNav, onTabs, hidden, autoOpen }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [tabs, setTabs] = useState<Tab[]>([]);
-  const [active, setActive] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const counter = useRef(0);
 
-  const add = useCallback((session: TermSession, label?: string, env?: Environment) => {
-    const tab = { session, n: ++counter.current, exited: false, label, env };
-    setTabs((ts) => [...ts, tab]);
-    setActive(session.id);
-  }, []);
+  const add = useCallback(
+    (session: TermSession, info: Omit<SavedTab, "id">) => {
+      const tab = { ...info, id: session.id, session, n: ++counter.current, exited: false };
+      setTabs((ts) => [...ts, tab]);
+      setNav((n) => activateTab(n, tab));
+    },
+    [setNav],
+  );
 
   const openWith = useCallback(
-    async (opener: (host: HTMLElement) => Promise<TermSession>, label?: string, env?: Environment) => {
+    async (opener: (host: HTMLElement) => Promise<TermSession>, info: Omit<SavedTab, "id">) => {
       if (!hostRef.current) return;
       try {
-        add(await opener(hostRef.current), label, env);
+        add(await opener(hostRef.current), info);
         setError(null);
       } catch (e) {
         setError(errorText(e));
@@ -58,16 +73,16 @@ export function TerminalWorkspace() {
     [add],
   );
 
-  const openNew = useCallback(() => openWith(TermSession.open), [openWith]);
+  const openNew = useCallback(() => openWith(TermSession.open, { serverId: null }), [openWith]);
 
   useEffect(() => {
     const onSsh = (e: Event) => {
       const { id, name, env } = (e as CustomEvent<OpenSshDetail>).detail;
-      openWith((host) => TermSession.openSsh(host, id), name, env);
+      openWith((host) => TermSession.openSsh(host, id), { serverId: id, label: name, env });
     };
     const onRepo = (e: Event) => {
       const { id, name } = (e as CustomEvent<OpenRepoDetail>).detail;
-      openWith((host) => TermSession.openRepo(host, id), name);
+      openWith((host) => TermSession.openRepo(host, id), { serverId: null, label: name });
     };
     window.addEventListener(OPEN_SSH, onSsh);
     window.addEventListener(OPEN_REPO, onRepo);
@@ -77,17 +92,14 @@ export function TerminalWorkspace() {
     };
   }, [openWith]);
 
-  const close = useCallback((tab: Tab) => {
+  const close = (tab: Tab) => {
     // ponytail: sin confirmación si hay un proceso en primer plano (spec 6.3); necesita
     // un comando que consulte el grupo en primer plano del PTY (tcgetpgrp).
-    commands.terminalClose(tab.session.id).catch((e) => console.warn("terminal:", e));
+    commands.terminalClose(tab.id).catch((e) => console.warn("terminal:", e));
     tab.session.dispose();
-    setTabs((ts) => {
-      const rest = ts.filter((x) => x !== tab);
-      setActive((a) => (a === tab.session.id ? (rest[rest.length - 1]?.session.id ?? null) : a));
-      return rest;
-    });
-  }, []);
+    setNav((n) => closeTab(n, tab.id, tabs));
+    setTabs((ts) => ts.filter((x) => x !== tab));
+  };
 
   useEffect(() => {
     const host = hostRef.current;
@@ -97,13 +109,13 @@ export function TerminalWorkspace() {
     let live = true;
     restore(host).then((sessions) => {
       if (!live || counter.current > 0) return;
-      sessions.forEach((x) => add(x));
-      if (sessions.length === 0) openNew();
+      sessions.forEach(([session, tab]) => add(session, tab));
+      if (sessions.length === 0 && autoOpen) openNew();
     });
     return () => {
       live = false;
     };
-  }, [add, openNew]);
+  }, [add, openNew, autoOpen]);
 
   useEffect(() => {
     const off = events.terminalExited.listen(({ payload }) => {
@@ -125,33 +137,35 @@ export function TerminalWorkspace() {
   }, []);
 
   useEffect(() => {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(tabs.map((x) => x.session.id)));
-  }, [tabs]);
+    const saved = tabs.map(({ id, serverId, label, env }): SavedTab => ({ id, serverId, label, env }));
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    onTabs(saved);
+  }, [tabs, onTabs]);
 
   // Las pestañas inactivas se ocultan, no se desmontan (ADR-003).
   useEffect(() => {
-    for (const { session } of tabs) {
-      const on = session.id === active;
+    for (const { session, id } of tabs) {
+      const on = id === nav.tabId;
       session.element.style.display = on ? "" : "none";
-      if (on) {
+      if (on && !hidden) {
         session.refit();
         session.focus();
       }
     }
-  }, [tabs, active]);
+  }, [tabs, nav.tabId, hidden]);
 
-  const activeEnv = tabs.find((x) => x.session.id === active)?.env;
+  const activeEnv = tabs.find((x) => x.id === nav.tabId)?.env;
 
   return (
-    <section className="workspace">
+    <section className="workspace" style={hidden ? { display: "none" } : undefined}>
       <nav className="tabs" role="tablist">
         {tabs.map((tab) => (
           <div
-            key={tab.session.id}
+            key={tab.id}
             role="tab"
-            aria-selected={tab.session.id === active}
-            className={tab.session.id === active ? "tab active" : "tab"}
-            onClick={() => setActive(tab.session.id)}
+            aria-selected={tab.id === nav.tabId}
+            className={tab.id === nav.tabId ? "tab active" : "tab"}
+            onClick={() => setNav((n) => activateTab(n, tab))}
           >
             <span className={tab.exited ? "tab-label exited" : "tab-label"}>
               {tab.label ?? t.terminalTab(tab.n)}
