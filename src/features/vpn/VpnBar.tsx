@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { commands, events, tauriEvents, type AppError, type VpnStatus } from "../../bindings";
 import { describeMsg, errorText, t } from "../../i18n";
-
-// `mi-vpn-1734000000000` → `mi-vpn`.
-const label = (id: string) => id.replace(/-\d+$/, "");
+import { profileLabel } from "./policy";
 
 
 export function VpnBar() {
@@ -128,7 +126,7 @@ export function VpnBar() {
     <div className="vpn-bar">
       <span className={`vpn-state ${state}`} title={status?.detail ? describeMsg(status.detail) : ""}>
         {t.vpnState[state]}
-        {status?.profile && !idle ? ` · ${label(status.profile)}` : ""}
+        {status?.profile && !idle ? ` · ${profileLabel(status.profile)}` : ""}
       </span>
       {idle ? (
         <>
@@ -136,7 +134,7 @@ export function VpnBar() {
             {profiles.length === 0 && <option value="">{t.vpnNoProfiles}</option>}
             {profiles.map((p) => (
               <option key={p} value={p}>
-                {label(p)}
+                {profileLabel(p)}
               </option>
             ))}
           </select>

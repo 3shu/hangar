@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import "@xterm/xterm/css/xterm.css";
 import { commands, events, type Environment } from "../../bindings";
-import { EnvBadge } from "../servers/ServerPanel";
+import { EnvBadge } from "../servers/EnvBadge";
 import { errorText, t } from "../../i18n";
 import { OPEN_REPO, OPEN_SSH, type OpenRepoDetail, type OpenSshDetail } from "./openSsh";
 import { TermSession } from "./session";

@@ -12,6 +12,7 @@ import {
 } from "../../bindings";
 import { errorText, t } from "../../i18n";
 import { emptyForm, fromServer, toInput, type Form } from "./form";
+import { EnvBadge } from "./EnvBadge";
 import { KeyForm } from "./KeyForm";
 import { KeyPanel } from "./KeyPanel";
 import { TransferSection } from "../transfers/TransferSection";
@@ -46,10 +47,6 @@ function describe(s: Server_Serialize): string {
   const tg = s.target;
   if (tg.kind === "alias") return tg.alias;
   return `${tg.user ? `${tg.user}@` : ""}${tg.host}${tg.port ? `:${tg.port}` : ""}`;
-}
-
-export function EnvBadge({ env }: { env: Environment }) {
-  return <span className={`env-badge ${env}`}>{t.serverEnv[env]}</span>;
 }
 
 export function ServerPanel() {

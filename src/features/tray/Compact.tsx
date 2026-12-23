@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { commands, events, type Server_Serialize, type VpnStatus } from "../../bindings";
 import { describeMsg, errorText, t } from "../../i18n";
-import { EnvBadge } from "../servers/ServerPanel";
-
-// `mi-vpn-1734000000000` → `mi-vpn`.
-const label = (id: string) => id.replace(/-\d+$/, "");
+import { EnvBadge } from "../servers/EnvBadge";
+import { profileLabel } from "../vpn/policy";
 
 /** Ventana de la barra de menú (ADR-013): VPN y servidores sin abrir el dashboard. */
 export function Compact() {
@@ -60,7 +58,7 @@ export function Compact() {
       <section className="compact-vpn">
         <span className={`vpn-state ${state}`}>
           {t.vpnState[state]}
-          {status?.profile && !idle ? ` · ${label(status.profile)}` : ""}
+          {status?.profile && !idle ? ` · ${profileLabel(status.profile)}` : ""}
         </span>
         {idle ? (
           <>
@@ -68,7 +66,7 @@ export function Compact() {
               {profiles.length === 0 && <option value="">{t.vpnNoProfiles}</option>}
               {profiles.map((p) => (
                 <option key={p} value={p}>
-                  {label(p)}
+                  {profileLabel(p)}
                 </option>
               ))}
             </select>

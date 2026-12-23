@@ -1,3 +1,27 @@
+/* Medidas y colores de la ventana principal (ADR-020). */
+:root {
+  --bg: #1b1c1f;
+  --surface: #222327;
+  --dialog: #26272c;
+  --term: #111214;
+  --selected: #3a3c42;
+  --hover: #2c2d32;
+  --button: #35373d;
+  --line: #34363b;
+  --field-line: #5a5d65;
+  --primary: #ececef;
+  --on-primary: #17181a;
+  --text: #e6e6e8;
+  --muted: #b4b6bd;
+  --ok: #5cc98a;
+  --err: #ffb3a6;
+  --focus: #f2f2f4;
+  --development: #2b567d;
+  --staging: #74560f;
+  --production: #8f2626;
+  --side: 224px;
+  --list: 280px;
+}
 html,
 body,
 #root {

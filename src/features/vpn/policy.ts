@@ -1,5 +1,8 @@
 import type { VpnStatus_Serialize } from "../../bindings";
 
+/** Nombre visible de un perfil: `mi-vpn-1734000000000` → `mi-vpn`. */
+export const profileLabel = (id: string) => id.replace(/-\d+$/, "");
+
 export type VpnPolicy =
   | { kind: "none" }
   | { kind: "ok" }

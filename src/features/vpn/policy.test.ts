@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { vpnPolicy } from "./policy.ts";
+import { profileLabel, vpnPolicy } from "./policy.ts";
 
 const st = (state: "disconnected" | "connecting" | "connected" | "reconnecting" | "error", profile: string | null = null) => ({
   state,
@@ -22,4 +22,9 @@ test("política de VPN (spec 7.3)", () => {
   assert.deepEqual(vpnPolicy("corp-1", st("disconnected"), profiles), { kind: "switch", required: "corp-1", active: null });
   assert.deepEqual(vpnPolicy("corp-1", st("error", "corp-1"), profiles), { kind: "switch", required: "corp-1", active: null });
   assert.deepEqual(vpnPolicy("gone-9", st("connected", "corp-1"), profiles), { kind: "missing", required: "gone-9" });
+});
+
+test("nombre visible de un perfil", () => {
+  assert.equal(profileLabel("mi-vpn-1734000000000"), "mi-vpn");
+  assert.equal(profileLabel("corp"), "corp");
 });
