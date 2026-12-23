@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { commands, tauriEvents, type Server_Serialize } from "./bindings";
 import { ActivityView } from "./features/activity/ActivityView";
 import { RepoView } from "./features/repos/RepoView";
@@ -75,7 +75,15 @@ export default function App() {
     };
   }, []);
   const dropHandled = useCallback(() => setDrop(null), []);
-  const closeVpn = useCallback(() => setVpnDialog(null), []);
+  const { cancel } = vpn;
+  const closeVpn = useCallback(() => {
+    cancel();
+    setVpnDialog(null);
+  }, [cancel]);
+  const serverIds = useMemo(
+    () => (servers.error ? null : new Set(servers.servers.map((s) => s.id))),
+    [servers.servers, servers.error],
+  );
 
   const active = activeProfile(vpn.status);
   const items = runningItems(servers.servers, tunnels.tunnels, transfers.transfers, transfers.progress);
@@ -97,6 +105,7 @@ export default function App() {
           />
           <RunningNow
             vpn={vpn.status}
+            failure={vpn.failure?.text ?? null}
             items={items}
             onItem={(x) => {
               select(x.serverId);
@@ -110,10 +119,13 @@ export default function App() {
             }}
           />
         </Sidebar>
-        {nav.section !== null && (
+        {/* Siempre montada: un push que falla mientras estás en otra vista se ve al volver. */}
+        <div className="area" hidden={nav.section !== "repos"}>
+          <RepoView />
+        </div>
+        {nav.section !== null && nav.section !== "repos" && (
           <div className="area section-area">
-            {nav.section === "repos" && <RepoView />}
-            {nav.section === "activity" && <ActivityView />}
+                        {nav.section === "activity" && <ActivityView />}
             {nav.section === "keys" && <KeyView keys={servers.keys} onChange={servers.refresh} />}
             {nav.section === "settings" && (
               <SettingsView vpn={vpn} pendingDrop={drop} onDropHandled={dropHandled} />
@@ -165,13 +177,13 @@ export default function App() {
               onTabs={setTabs}
               hidden={nav.section !== null}
               autoOpen={servers.servers.length > 0 || servers.error !== null}
+              serverIds={serverIds}
             >
               {server ? (
                 <ServerSummary server={server} policy={policy} onOpenTerminal={() => openTerminal(server)}>
                   <VpnForm
                     key={server.vpnProfile}
-                    status={vpn.status}
-                    profiles={vpn.profiles}
+                    vpn={vpn}
                     fixed={server.vpnProfile}
                     affected={affected}
                   />
@@ -209,8 +221,7 @@ export default function App() {
           onClose={closeVpn}
         >
           <VpnForm
-            status={vpn.status}
-            profiles={vpn.profiles}
+            vpn={vpn}
             fixed={vpnDialog.fixed}
             affected={affected}
             onDone={closeVpn}
@@ -232,6 +243,7 @@ export default function App() {
           onDeleted={async () => {
             setDialog(null);
             await servers.refresh();
+            await transfers.refresh(); // su historial se borra con él
           }}
           onKeyAdded={servers.refresh}
           onClose={() => setDialog(null)}

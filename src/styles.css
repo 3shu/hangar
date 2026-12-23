@@ -963,7 +963,8 @@ body,
   line-height: 22px;
   font-weight: 650;
 }
-.running .error {
+.running .error,
+.vpn-detail {
   padding: 0 8px 4px;
 }
 .setting {

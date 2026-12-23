@@ -141,6 +141,8 @@ export const en = {
   serverAdd: "Add server",
   serverNone: "No servers",
   edit: "Edit",
+  close: "Close",
+  runningRetrying: "Retrying",
   dismiss: "Dismiss",
   moreActions: "More actions",
   running: "Running now",

@@ -20,7 +20,11 @@ export function ServerSummary({ server, policy, onOpenTerminal, children }: Prop
       <div className="empty-area">
         <div className="card">
           <h2>{active ? t.vpnSwitchTitle(profileLabel(policy.required)) : t.vpnConnectTitle}</h2>
-          <p className="hint">{t.serverVpnNeeded(profileLabel(policy.required), active && profileLabel(active))}</p>
+          <p className="hint">
+            {policy.kind === "pending"
+              ? t.serverVpnPending
+              : t.serverVpnNeeded(profileLabel(policy.required), active && profileLabel(active))}
+          </p>
           {children}
         </div>
       </div>

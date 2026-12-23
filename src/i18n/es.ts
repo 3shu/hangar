@@ -51,6 +51,8 @@ export const es: Messages = {
   serverAdd: "Añadir servidor",
   serverNone: "Sin servidores",
   edit: "Editar",
+  close: "Cerrar",
+  runningRetrying: "Reintentando",
   dismiss: "Cerrar aviso",
   moreActions: "Más acciones",
   running: "En curso",

@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { commands, type VpnStatus_Serialize } from "../../bindings";
+import { commands } from "../../bindings";
 import { describeMsg, errorText, t } from "../../i18n";
 import { Status } from "../shell/icons";
-import { vpnIo } from "./io";
 import { activeProfile, profileLabel } from "./policy";
-import { switchVpn } from "./switch";
+import type { VpnData } from "./useVpn";
 
 interface Props {
-  status: VpnStatus_Serialize;
-  profiles: string[];
+  vpn: VpnData;
   /** Perfil que exige el servidor; sin él, se elige aquí. */
   fixed: string | null;
   /** Servidores que usan ahora la VPN activa. */
@@ -21,7 +19,8 @@ interface Props {
  * Conectar una VPN o cambiar de una a otra. `vpnConnect` vuelve al lanzar openvpn: un
  * código rechazado llega después como estado, así que el formulario sigue aquí hasta conectar.
  */
-export function VpnForm({ status, profiles, fixed, affected, onDone, onCancel }: Props) {
+export function VpnForm({ vpn, fixed, affected, onDone, onCancel }: Props) {
+  const { status, profiles } = vpn;
   const [picked, setPicked] = useState(profiles[0] ?? "");
   const profile = fixed ?? picked;
   const [user, setUser] = useState("");
@@ -30,7 +29,6 @@ export function VpnForm({ status, profiles, fixed, affected, onDone, onCancel }:
   const [remember, setRemember] = useState(false);
   // Atado al perfil: la respuesta de A no debe aplicarse a B. `null` = aún sin saber.
   const [savedOf, setSavedOf] = useState<{ profile: string; saved: boolean } | null>(null);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submitted = useRef(false);
 
@@ -59,17 +57,12 @@ export function VpnForm({ status, profiles, fixed, affected, onDone, onCancel }:
 
   const submit = async () => {
     submitted.current = true;
-    setBusy(true);
     setError(null);
-    try {
-      await switchVpn(profile, active, { user, password, otp, remember }, vpnIo);
-    } catch (e) {
-      setError(t.error(errorText(e)));
-    }
-    // Contraseña y código no se conservan en la interfaz, haya ido bien o mal.
+    const c = { user, password, otp, remember };
+    // Contraseña y código no se conservan en la interfaz, vaya bien o mal.
     setPassword("");
     setOtp("");
-    setBusy(false);
+    await vpn.connect(profile, c);
   };
 
   const forget = async () => {
@@ -83,8 +76,9 @@ export function VpnForm({ status, profiles, fixed, affected, onDone, onCancel }:
 
   const failed =
     error ??
+    (vpn.failure?.profile === profile ? vpn.failure.text : null) ??
     (status.state === "error" && status.profile === profile && status.detail ? describeMsg(status.detail) : null);
-  const locked = busy || connecting;
+  const locked = vpn.switching || connecting;
 
   return (
     <form
@@ -184,7 +178,8 @@ export function VpnForm({ status, profiles, fixed, affected, onDone, onCancel }:
         <span className="spacer" />
         {onCancel && (
           <button type="button" className="btn" onClick={onCancel}>
-            {t.cancel}
+            {/* Ya lanzada, cerrar no la detiene: para eso está "Desconectar". */}
+            {connecting ? t.close : t.cancel}
           </button>
         )}
         <button type="submit" className="btn primary" disabled={locked || !profile || saved === null}>

@@ -2,9 +2,15 @@
 
 export type Section = "repos" | "activity" | "keys" | "settings";
 
+/**
+ * `serverId` de una pestaña cuyo servidor se borró. SQLite reutiliza los ids: con el
+ * antiguo, un servidor nuevo heredaría la terminal de otro. Nunca es un id real.
+ */
+export const ORPHAN = -1;
+
 export interface TabRef {
   id: number;
-  /** `null` en las terminales locales. */
+  /** `null` en las terminales locales; `ORPHAN` si el servidor ya no existe. */
   serverId: number | null;
 }
 
@@ -35,9 +41,23 @@ export function selectServer(n: Nav, id: number, tabs: TabRef[]): Nav {
 export function closeTab(n: Nav, id: number, tabs: TabRef[]): Nav {
   if (n.tabId !== id) return n;
   const rest = tabs.filter((x) => x.id !== id);
-  if (n.serverId !== null) return { ...n, tabId: lastOf(rest, n.serverId) };
+  if (n.serverId !== null && n.serverId !== ORPHAN) return { ...n, tabId: lastOf(rest, n.serverId) };
   const next = last(rest);
   return { ...n, serverId: next?.serverId ?? null, tabId: next?.id ?? null };
+}
+
+const missing = (serverId: number | null, ids: Set<number>) =>
+  serverId !== null && serverId !== ORPHAN && !ids.has(serverId);
+
+/** Marca las pestañas de servidores borrados. Devuelve la misma lista si no hay cambios. */
+export function orphanTabs<T extends TabRef>(tabs: T[], ids: Set<number>): T[] {
+  if (!tabs.some((x) => missing(x.serverId, ids))) return tabs;
+  return tabs.map((x) => (missing(x.serverId, ids) ? { ...x, serverId: ORPHAN } : x));
+}
+
+/** Lo mismo para la navegación: suelta el servidor borrado y conserva su terminal. */
+export function orphanNav(n: Nav, ids: Set<number>): Nav {
+  return missing(n.serverId, ids) ? { ...n, serverId: n.tabId === null ? null : ORPHAN } : n;
 }
 
 /** `null` si no hay servidor o se borró con la pestaña abierta. */

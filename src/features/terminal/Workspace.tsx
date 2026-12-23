@@ -5,7 +5,8 @@ import { EnvBadge } from "../servers/EnvBadge";
 import { errorText, t } from "../../i18n";
 import { OPEN_REPO, OPEN_LOCAL,
   OPEN_SSH, type OpenRepoDetail, type OpenSshDetail } from "./openSsh";
-import { activateTab, closeTab, type Nav, type TabRef } from "../shell/nav";
+import { IconButton, Status } from "../shell/icons";
+import { activateTab, closeTab, orphanNav, orphanTabs, type Nav, type TabRef } from "../shell/nav";
 import { TermSession } from "./session";
 import { parseTabs, type SavedTab } from "./tabs";
 
@@ -49,11 +50,13 @@ interface Props {
   hidden: boolean;
   /** Abrir una terminal local al montar si no hay ninguna que restaurar. */
   autoOpen: boolean;
+  /** Servidores que existen; `null` si no se pudieron leer. */
+  serverIds: Set<number> | null;
   /** Se muestra en lugar de la terminal cuando no hay pestaña activa. */
   children: ReactNode;
 }
 
-export function TerminalWorkspace({ nav, setNav, onTabs, hidden, autoOpen, children }: Props) {
+export function TerminalWorkspace({ nav, setNav, onTabs, hidden, autoOpen, serverIds, children }: Props) {
   // Solo cuenta al montar: añadir el primer servidor no debe abrir una terminal sola.
   const [openAtStart] = useState(autoOpen);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -78,9 +81,10 @@ export function TerminalWorkspace({ nav, setNav, onTabs, hidden, autoOpen, child
         setError(null);
       } catch (e) {
         setError(errorText(e));
+        setNav((n) => ({ ...n, section: null })); // el error se ve en esta área
       }
     },
-    [add],
+    [add, setNav],
   );
 
   const openNew = useCallback(() => openWith(TermSession.open, { serverId: null }), [openWith]);
@@ -154,6 +158,12 @@ export function TerminalWorkspace({ nav, setNav, onTabs, hidden, autoOpen, child
     onTabs(tabs.map(({ id, serverId, label, n }) => ({ id, serverId, label: label ?? t.terminalTab(n) })));
   }, [tabs, onTabs]);
 
+  useEffect(() => {
+    if (!serverIds) return;
+    setTabs((ts) => orphanTabs(ts, serverIds));
+    setNav((n) => orphanNav(n, serverIds));
+  }, [tabs, serverIds, setNav]);
+
   // Las pestañas inactivas se ocultan, no se desmontan (ADR-003).
   useEffect(() => {
     for (const { session, id } of tabs) {
@@ -187,9 +197,11 @@ export function TerminalWorkspace({ nav, setNav, onTabs, hidden, autoOpen, child
         </button>
       </div>
       {error && (
-        <p role="alert" className="error">
-          {t.error(error)}
-        </p>
+        <div role="alert" className="banner error-text">
+          <Status tone="error" />
+          <p>{t.error(error)}</p>
+          <IconButton name="close" label={t.dismiss} onClick={() => setError(null)} />
+        </div>
       )}
       {activeEnv && <div className={`env-strip ${activeEnv}`}>{t.serverEnv[activeEnv]}</div>}
       {/* La terminal conserva su sitio debajo: así una sesión nueva mide bien al abrirse. */}

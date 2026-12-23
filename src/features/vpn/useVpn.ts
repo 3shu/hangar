@@ -1,13 +1,38 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { commands, events, type VpnStatus_Serialize } from "../../bindings";
-import { errorText } from "../../i18n";
+import { errorText, t } from "../../i18n";
 import { DATA_CHANGED } from "../config/ConfigSection";
+import { vpnIo } from "./io";
+import { activeProfile } from "./policy";
+import { switchVpn, type Credentials } from "./switch";
 
 /** Estado de la VPN y perfiles importados. Se llama una sola vez, en `App` (ADR-020). */
 export function useVpn() {
   const [status, setStatus] = useState<VpnStatus_Serialize>({ state: "disconnected", profile: null, detail: null });
   const [profiles, setProfiles] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+
+  // Aquí y no en el formulario: el cambio sigue, y su error se ve, aunque se cierre.
+  const [switching, setSwitching] = useState(false);
+  const [failure, setFailure] = useState<{ profile: string; text: string } | null>(null);
+  const abort = useRef<AbortController | null>(null);
+
+  const connect = async (profile: string, c: Credentials) => {
+    const active = activeProfile(status);
+    const ctl = new AbortController();
+    abort.current = ctl;
+    setSwitching(true);
+    setFailure(null);
+    try {
+      await switchVpn(profile, active === profile ? null : active, c, vpnIo, ctl.signal);
+    } catch (e) {
+      setFailure({ profile, text: t.error(errorText(e)) });
+    }
+    setSwitching(false);
+  };
+
+  /** Evita conectar la nueva si aún se está apagando la anterior. */
+  const cancel = useCallback(() => abort.current?.abort(), []);
 
   const refresh = useCallback(async () => {
     try {
@@ -39,7 +64,7 @@ export function useVpn() {
     };
   }, [refresh]);
 
-  return { status, profiles, refresh, error };
+  return { status, profiles, refresh, error, connect, cancel, switching, failure };
 }
 
 export type VpnData = ReturnType<typeof useVpn>;

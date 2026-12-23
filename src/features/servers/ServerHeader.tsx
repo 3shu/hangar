@@ -85,7 +85,7 @@ function VpnState({ policy, onVpn }: { policy: VpnPolicy; onVpn?: () => void }) 
   if (policy.kind === "none") return null;
   const ok = policy.kind === "ok" || policy.kind === "pending";
   return (
-    <div className={ok ? "vpn-need roomy" : "vpn-need"}>
+    <div className={policy.kind === "ok" ? "vpn-need roomy" : "vpn-need"}>
       <span className="label">{t.serverVpn}</span>
       {policy.kind === "switch" && onVpn ? (
         <button type="button" className="link error-text" onClick={onVpn}>

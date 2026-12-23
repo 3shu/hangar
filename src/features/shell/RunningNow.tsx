@@ -13,12 +13,19 @@ const VPN_TONE: Record<VpnStatus_Serialize["state"], Tone> = {
 };
 
 function itemText(x: RunningItem): string {
-  if (x.kind === "tunnel") return t.runningTunnel(x.server, x.port ?? 0);
+  if (x.kind === "tunnel") {
+    const text = t.runningTunnel(x.server, x.port ?? 0);
+    if (x.tone === "on") return text;
+    const state = x.tone === "error" ? t.tunnelState.failed : x.attempt ? t.runningRetrying : t.tunnelState.starting;
+    return `${state}: ${text}`;
+  }
   return (x.direction === "upload" ? t.runningUpload : t.runningDownload)(x.server, x.percent ?? 0);
 }
 
 interface Props {
   vpn: VpnStatus_Serialize;
+  /** Fallo al conectar que no llegó como estado. */
+  failure: string | null;
   items: RunningItem[];
   onItem: (x: RunningItem) => void;
   /** Conectar o desconectar, según el estado. */
@@ -26,7 +33,7 @@ interface Props {
 }
 
 /** VPN, túneles y transferencias de todos los servidores (ADR-020). */
-export function RunningNow({ vpn, items, onItem, onVpn }: Props) {
+export function RunningNow({ vpn, failure, items, onItem, onVpn }: Props) {
   const idle = vpn.state === "disconnected" || vpn.state === "error";
   const tunnels = items.filter((x) => x.kind === "tunnel").length;
   const failed = items.some((x) => x.tone === "error");
@@ -43,9 +50,15 @@ export function RunningNow({ vpn, items, onItem, onVpn }: Props) {
           {idle ? t.vpnConnect : t.vpnDisconnect}
         </button>
       </div>
-      {vpn.state === "error" && vpn.detail && (
+      {/* Conectada basta con el nombre; cualquier otro estado se escribe. */}
+      {!idle && vpn.state !== "connected" && (
+        <p role="status" className="vpn-detail hint">
+          {[t.vpnState[vpn.state], vpn.detail && describeMsg(vpn.detail)].filter(Boolean).join(" · ")}
+        </p>
+      )}
+      {idle && (failure || (vpn.state === "error" && vpn.detail)) && (
         <p role="alert" className="error">
-          {describeMsg(vpn.detail)}
+          {failure ?? describeMsg(vpn.detail!)}
         </p>
       )}
       {/* La lista o los totales: lo decide el CSS según la altura. */}

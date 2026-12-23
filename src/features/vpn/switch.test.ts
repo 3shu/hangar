@@ -38,3 +38,17 @@ test("el error de conexión llega a quien llamó", async () => {
   const { io } = fakeIo({ connect: new Error("rechazada") });
   await assert.rejects(switchVpn("b-2", "a-1", creds, io), /rechazada/);
 });
+
+test("cancelar mientras se apaga la activa impide conectar la nueva", async () => {
+  const { io, calls } = fakeIo();
+  const abort = new AbortController();
+  const slow: VpnIo = {
+    ...io,
+    disconnectAndWait: async () => {
+      await io.disconnectAndWait();
+      abort.abort();
+    },
+  };
+  await switchVpn("b-2", "a-1", creds, slow, abort.signal);
+  assert.deepEqual(calls, ["disconnect"]);
+});
