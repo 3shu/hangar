@@ -113,3 +113,14 @@ desconexión funciona (22:03:10).
 | 2026-12-23 | Caída de la VPN | OK | Comprobado por el usuario. |
 | 2026-12-23 | Suspensión con SSH abierto | OK | Comprobado por el usuario. |
 | 2026-12-23 | Ventana oculta en una transferencia | OK | Comprobado por el usuario. |
+
+## Firma estable (ADR-008)
+
+1. Compilar dos versiones: `pnpm tauri build --bundles app` y otra vez con `--config '{"version":"0.1.1"}'`.
+2. `codesign -d -r- Hangar.app` da el mismo requisito en ambas, aunque su `CDHash` cambie.
+3. Conectar la VPN con la primera (Keychain puede preguntar: «Permitir siempre») y luego con
+   la segunda: el llavero no pregunta. La clave de administrador de OpenVPN es otro permiso.
+
+| Fecha | Resultado | Notas |
+|-------|-----------|-------|
+| 2026-12-23 | OK | Con la segunda versión solo se pidió la clave de administrador. |

@@ -463,8 +463,7 @@ Nota: Colima y Docker Desktop pueden comportarse distinto en redes y puertos pub
 
 ### 11.3 Distribución
 
--   Cuenta de Apple Developer, firma con Developer ID, hardened runtime, entitlements mínimos y notarización.
--   Actualizador de Tauri con claves de firma propias.
+-   Uso personal en dos Mac: firma con un certificado Apple Development gratuito y hardened runtime, sin notarización ni actualizador (ADR-008).
 -   La identidad de firma debe ser estable (R7).
 -   Para uso personal se puede iniciar con builds locales; el helper privilegiado por `SMAppService` requiere firma correcta para probarse de forma realista.
 
@@ -585,7 +584,7 @@ Flujo completo:
 - [x] Activity Center con redacción y retención (ADR-015, `docs/validacion-fase-7.md`).
 - [x] Exportación/importación de configuración (ADR-016, `docs/validacion-fase-7.md`).
 - [ ] Pruebas de integración completas, pruebas de redacción de secretos, endurecimiento de capacidades Tauri.
-- [ ] Firma, notarización, actualizador.
+- [x] Firma estable con Apple Development. Notarización y actualizador, descartados para uso personal (ADR-008).
 - [ ] Uso diario real durante al menos una semana, con registro de fallos.
 
 **Puerta:** todos los criterios de la sección 14 se cumplen.
