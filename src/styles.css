@@ -58,37 +58,6 @@ body,
   flex: 1;
   height: auto;
 }
-.vpn-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
-  background: #252525;
-  border-bottom: 1px solid #333;
-  font-size: 12px;
-}
-.vpn-bar input,
-.vpn-bar select,
-.vpn-bar button {
-  font: inherit;
-  background: #333;
-  color: #ddd;
-  border: 1px solid #444;
-  border-radius: 4px;
-  padding: 3px 6px;
-}
-.vpn-bar input {
-  width: 110px;
-}
-.vpn-import {
-  display: flex;
-  gap: 4px;
-  margin-left: auto;
-}
-.vpn-import input {
-  width: 220px;
-}
 .vpn-state {
   padding: 2px 8px;
   border-radius: 10px;
@@ -104,20 +73,6 @@ body,
 .vpn-state.error {
   background: #7a2a2a;
 }
-.notice {
-  color: #bbb;
-}
-.vpn-bar input.vpn-otp {
-  width: 70px;
-}
-.vpn-bar label {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-.vpn-bar input[type="checkbox"] {
-  width: auto;
-}
 .main {
   flex: 1;
   min-height: 0;
@@ -125,135 +80,6 @@ body,
 }
 .main .workspace {
   min-width: 0;
-}
-.side {
-  width: 220px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  background: #232323;
-  border-right: 1px solid #333;
-}
-.servers {
-  flex: 1 1 0;
-  min-height: 0;
-  overflow-y: auto;
-  font-size: 12px;
-}
-.servers.repos {
-  border-top: 1px solid #333;
-}
-.repo-path {
-  color: #888;
-  word-break: break-all;
-}
-.repo-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.servers header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 6px 8px;
-  color: #aaa;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-.servers ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.servers li.empty {
-  padding: 4px 8px;
-  color: #777;
-}
-.servers li > button {
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 6px;
-  border: none;
-  border-radius: 0;
-  background: none;
-  text-align: left;
-}
-.servers li > button.selected,
-.servers li > button:hover {
-  background: #2f2f2f;
-}
-.server-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.servers button,
-.servers input,
-.servers select,
-.servers textarea {
-  font: inherit;
-  color: #ddd;
-  background: #333;
-  border: 1px solid #444;
-  border-radius: 4px;
-  padding: 3px 6px;
-}
-.servers header button {
-  background: none;
-  border: none;
-  font-size: 15px;
-  cursor: pointer;
-}
-.server-form {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  border-top: 1px solid #333;
-}
-.server-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  color: #aaa;
-}
-.server-form label.inline,
-.server-form fieldset label {
-  flex-direction: row;
-  align-items: center;
-}
-.server-form fieldset {
-  display: flex;
-  gap: 10px;
-  border: none;
-  margin: 0;
-  padding: 0;
-}
-.server-form .row {
-  display: flex;
-  gap: 4px;
-}
-.server-form .row label {
-  flex: 1;
-  min-width: 0;
-}
-.server-form .row label.port {
-  flex: 0 0 56px;
-}
-.server-form input:not([type]),
-.server-form select,
-.server-form textarea {
-  width: 100%;
-  box-sizing: border-box;
-}
-.servers button.danger {
-  background: #7a2a2a;
-}
-.servers .notice {
-  margin: 4px 8px;
 }
 .env-badge {
   flex-shrink: 0;
@@ -270,20 +96,6 @@ body,
 .env-badge.production {
   background: #8a2a2a;
   color: #fff;
-}
-.keys {
-  border-top: 1px solid #333;
-}
-.keys small,
-.key-check {
-  color: #888;
-}
-.server-form code {
-  word-break: break-all;
-  color: #aaa;
-}
-.servers .warn {
-  color: #e0b050;
 }
 /* Ventana de la barra de menú (ADR-013). */
 .compact {
@@ -355,40 +167,9 @@ body,
 .launcher li.selected {
   background: #2f4f7f;
 }
-.launcher .hint,
-.shortcut-setting .error-x {
+.launcher .hint {
   color: #999;
   font-size: 12px;
-}
-.shortcut-setting {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 6px;
-  font-size: 12px;
-}
-.shortcut-setting input {
-  width: 110px;
-}
-.activity-item {
-  display: flex;
-  flex-direction: column;
-  padding: 3px 8px;
-  border-left: 2px solid transparent;
-}
-.activity-item.ok {
-  border-left-color: #3a7;
-}
-.activity-item.error {
-  border-left-color: #c44;
-}
-.activity-detail {
-  color: #c99;
-  word-break: break-word;
-}
-.activity input[type="number"] {
-  width: 5em;
 }
 
 /* Controles compartidos de la ventana principal (ADR-020). */
@@ -445,7 +226,7 @@ body,
 .dialog::backdrop {
   background: rgb(10 10 12 / 0.6);
 }
-.dialog h2 {
+.app .dialog h2 {
   margin: 0 0 16px;
   font-size: 17px;
   line-height: 22px;
@@ -999,6 +780,12 @@ body,
   flex-direction: column;
   background: var(--term);
 }
+/* Centra, y si no cabe empieza arriba en vez de cortarse. */
+.empty-area::before,
+.empty-area::after {
+  content: "";
+  margin: auto;
+}
 .empty-area {
   position: absolute;
   inset: 0;
@@ -1006,7 +793,6 @@ body,
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: 12px;
   background: var(--term);
   color: var(--muted);
@@ -1157,6 +943,242 @@ body,
   flex: 1 1 140px;
 }
 
+.form label.w-otp {
+  flex: none;
+  width: 140px;
+}
+.card {
+  box-sizing: border-box;
+  width: 460px;
+  max-width: 100%;
+  padding: 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--text);
+}
+.card h2,
+.setting h2 {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 650;
+}
+.running .error,
+.vpn-detail {
+  padding: 0 8px 4px;
+}
+.setting {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.rows .name.wide {
+  flex-basis: 200px;
+}
+.form.inline-form {
+  flex-direction: row;
+}
+.ask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+/* Secciones a pantalla completa. */
+.section {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.section-head {
+  flex: none;
+  box-sizing: border-box;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.section-head h1 {
+  flex: 1;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 650;
+}
+.app .section-note {
+  padding: 8px 16px;
+}
+.select {
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--field-line);
+  border-radius: 6px;
+  background: var(--on-primary);
+  color: var(--text);
+  font: inherit;
+}
+.split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.split-list {
+  flex: none;
+  box-sizing: border-box;
+  width: var(--list);
+  overflow-y: auto;
+  padding: 8px;
+  border-right: 1px solid var(--line);
+}
+.split-detail {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.split-detail > * {
+  flex: none;
+}
+.split-detail > h2 {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 650;
+}
+.split-detail > .facts,
+.split-detail > .actions {
+  max-width: 720px;
+}
+.split-detail .facts dt {
+  flex-basis: 170px;
+}
+.pick-list,
+.checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pick-list li.hint {
+  padding: 8px;
+}
+.pick-list button {
+  box-sizing: border-box;
+  width: 100%;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.pick-list button:hover {
+  background: var(--hover);
+}
+.pick-list button[aria-current] {
+  background: var(--selected);
+}
+.pick-list .hint {
+  font-size: 12px;
+}
+.checks {
+  display: grid;
+  gap: 6px;
+}
+.actions.wrap {
+  flex-wrap: wrap;
+}
+.wrap-any {
+  overflow-wrap: anywhere;
+}
+.table-area {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.table-area table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table-area th {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.table-area th,
+.table-area td {
+  padding: 8px 16px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+.table-area td:first-child {
+  white-space: nowrap;
+}
+.table-area td:last-child {
+  overflow-wrap: anywhere;
+}
+
+.settings {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.setting + .setting {
+  border-top: 1px solid var(--line);
+}
+.form.inline-form {
+  align-items: flex-end;
+}
+.form.inline-form input {
+  max-width: 420px;
+}
+.form.inline-form input.short {
+  max-width: 180px;
+}
+.card.first-run {
+  width: 560px;
+}
+.first-run h1 {
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 650;
+}
+.first-run ul {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.first-run li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.first-run li h2 {
+  font-size: 13px;
+  line-height: 18px;
+}
+
 @media (max-width: 960px) {
   :root {
     --side: 200px;
@@ -1202,6 +1224,10 @@ body,
   }
   .pane-group .pane {
     overflow: visible;
+  }
+  .settings > * {
+    max-width: 880px;
+    box-sizing: border-box;
   }
 }
 @media (max-height: 600px) {

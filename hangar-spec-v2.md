@@ -584,6 +584,7 @@ Flujo completo:
 - [x] Activity Center con redacción y retención (ADR-015, `docs/validacion-fase-7.md`).
 - [x] Exportación/importación de configuración (ADR-016, `docs/validacion-fase-7.md`).
 - [ ] Pruebas de integración completas, pruebas de redacción de secretos, endurecimiento de capacidades Tauri.
+- [x] Rediseño de la ventana principal: servidor, "En curso" y secciones siempre a la vista (ADR-020).
 - [x] Firma estable con Apple Development. Notarización y actualizador, descartados para uso personal (ADR-008).
 - [ ] Uso diario real durante al menos una semana, con registro de fallos.
 

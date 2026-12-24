@@ -12,7 +12,7 @@ export function ConfigSection() {
   const [path, setPath] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const [summary, setSummary] = useState<ImportSummary | null>(null);
 
   const run = async (f: () => Promise<void>) => {
@@ -24,7 +24,7 @@ export function ConfigSection() {
       await f();
     } catch (e) {
       if ((e as Partial<AppError>).kind === "NeedsConfirmation") setConfirm(errorText(e));
-      else setNotice(t.error(errorText(e)));
+      else setNotice({ text: t.error(errorText(e)), error: true });
     } finally {
       setBusy(false);
     }
@@ -33,7 +33,7 @@ export function ConfigSection() {
   const exportTo = (overwrite: boolean) =>
     run(async () => {
       await commands.configExport(path.trim(), overwrite);
-      setNotice(t.configExported);
+      setNotice({ text: t.configExported, error: false });
     });
 
   const counts = (c: Counts) =>
@@ -42,66 +42,70 @@ export function ConfigSection() {
       .join(", ") || "0";
 
   return (
-    <aside className="servers repos config">
-      <header>
-        <span>{t.config}</span>
-      </header>
-      <div className="server-form">
+    <section className="setting" aria-labelledby="config-title">
+      <h2 id="config-title">{t.config}</h2>
+      <p className="hint">{t.configHint}</p>
+      <div className="form inline-form">
         <input
           value={path}
           placeholder={t.configPlaceholder}
           aria-label={t.configPlaceholder}
+          spellCheck={false}
           onChange={(e) => {
             setPath(e.target.value);
             setConfirm(null);
           }}
         />
-        {confirm !== null ? (
-          <div className="row">
-            <button type="button" className="danger" disabled={busy} onClick={() => exportTo(true)}>
+        <button type="button" className="btn" disabled={busy || !path.trim()} onClick={() => exportTo(false)}>
+          {t.configExport}
+        </button>
+        <button
+          type="button"
+          className="btn"
+          disabled={busy || !path.trim()}
+          onClick={() =>
+            run(async () => {
+              setSummary(await commands.configImport(path.trim()));
+              window.dispatchEvent(new Event(DATA_CHANGED));
+            })
+          }
+        >
+          {t.configImport}
+        </button>
+      </div>
+      {confirm !== null && (
+        <div role="alert" className="ask">
+          <p>{t.transferConfirmHint(confirm)}</p>
+          <div className="actions">
+            <button type="button" className="btn danger" disabled={busy} onClick={() => exportTo(true)}>
               {t.configOverwrite}
             </button>
-            <button type="button" onClick={() => setConfirm(null)}>
+            <button type="button" className="btn" onClick={() => setConfirm(null)}>
               {t.cancel}
             </button>
           </div>
-        ) : (
-          <div className="row">
-            <button type="button" disabled={busy || !path.trim()} onClick={() => exportTo(false)}>
-              {t.configExport}
-            </button>
-            <button
-              type="button"
-              disabled={busy || !path.trim()}
-              onClick={() =>
-              run(async () => {
-                setSummary(await commands.configImport(path.trim()));
-                window.dispatchEvent(new Event(DATA_CHANGED));
-              })
-            }
-            >
-              {t.configImport}
-            </button>
-          </div>
-        )}
-        {confirm !== null && <p className="notice">{t.transferConfirmHint(confirm)}</p>}
-        {notice && <p className="notice">{notice}</p>}
-        {summary && (
-          <div className="notice">
-            <div>
-              {t.configAdded}: {counts(summary.added)}
-            </div>
-            <div>
-              {t.configSkipped}: {counts(summary.skipped)}
-            </div>
-            {summary.warnings.map((w, i) => (
-              <div key={i} className="error">
-                {describeMsg(w)}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </aside>
+        </div>
+      )}
+      {notice && (
+        <p role={notice.error ? "alert" : "status"} className={notice.error ? "error" : "hint"}>
+          {notice.text}
+        </p>
+      )}
+      {summary && (
+        <div role="status">
+          <p>
+            {t.configAdded}: {counts(summary.added)}
+          </p>
+          <p>
+            {t.configSkipped}: {counts(summary.skipped)}
+          </p>
+          {summary.warnings.map((w, i) => (
+            <p key={i} className="error">
+              {describeMsg(w)}
+            </p>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }

@@ -24,20 +24,40 @@ export function ShortcutSetting() {
   };
 
   return (
-    <form
-      className="shortcut-setting"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (text.trim()) save();
-      }}
-    >
-      <label>
-        {t.shortcutLabel}: <kbd>{current?.shortcut ? formatShortcut(current.shortcut) : "—"}</kbd>
-      </label>
-      <input placeholder="Cmd+Shift+K" value={text} onChange={(e) => setText(e.target.value)} />
-      <button type="submit">{t.shortcutSave}</button>
-      {current && !current.registered && <span className="error">{t.shortcutNotRegistered}</span>}
-      {notice && <span className="error">{notice}</span>}
-    </form>
+    <section className="setting" aria-labelledby="shortcut-title">
+      <h2 id="shortcut-title">{t.shortcutLabel}</h2>
+      <p>
+        <kbd>{current?.shortcut ? formatShortcut(current.shortcut) : "—"}</kbd>
+      </p>
+      <form
+        className="form inline-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (text.trim()) save();
+        }}
+      >
+        <input
+          className="short"
+          aria-label={t.shortcutNew}
+          placeholder="Cmd+Shift+K"
+          value={text}
+          spellCheck={false}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <button type="submit" className="btn" disabled={!text.trim()}>
+          {t.shortcutSave}
+        </button>
+      </form>
+      {current && !current.registered && (
+        <p role="alert" className="error">
+          {t.shortcutNotRegistered}
+        </p>
+      )}
+      {notice && (
+        <p role="alert" className="error">
+          {notice}
+        </p>
+      )}
+    </section>
   );
 }
