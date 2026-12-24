@@ -5,8 +5,8 @@ export const profileLabel = (id: string) => id.replace(/-\d+$/, "");
 
 export type VpnPolicy =
   | { kind: "none" }
-  | { kind: "ok" }
-  | { kind: "pending" }
+  | { kind: "ok"; required: string }
+  | { kind: "pending"; required: string }
   | { kind: "missing"; required: string }
   | { kind: "switch"; required: string; active: string | null };
 
@@ -16,6 +16,6 @@ export function vpnPolicy(required: string | null, status: VpnStatus_Serialize, 
   if (!profiles.includes(required)) return { kind: "missing", required };
   const live = status.state !== "disconnected" && status.state !== "error";
   const active = live ? status.profile : null;
-  if (active === required) return status.state === "connected" ? { kind: "ok" } : { kind: "pending" };
+  if (active === required) return status.state === "connected" ? { kind: "ok", required } : { kind: "pending", required };
   return { kind: "switch", required, active };
 }

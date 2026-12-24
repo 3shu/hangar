@@ -1,4 +1,4 @@
-import type { Environment, ServerInput_Deserialize, Server_Serialize } from "../../bindings";
+import type { Environment, ServerInput_Deserialize, Server_Serialize, Target_Serialize } from "../../bindings";
 
 /** Estado del formulario: todo texto, como lo dan los <input>. */
 export interface Form {
@@ -63,4 +63,10 @@ export function toInput(f: Form): ServerInput_Deserialize | null {
         ? { kind: "alias", alias: f.alias }
         : { kind: "host", host: f.host, port: port ? +port : null, user: f.user.trim() || null },
   };
+}
+
+/** `usuario@host:puerto`, o el alias de `~/.ssh/config`. */
+export function describeTarget(t: Target_Serialize): string {
+  if (t.kind === "alias") return t.alias;
+  return `${t.user ? `${t.user}@` : ""}${t.host}${t.port ? `:${t.port}` : ""}`;
 }
