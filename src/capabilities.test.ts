@@ -11,9 +11,6 @@ const VIEWS: Record<string, string> = {
   launcher: "src/features/launcher/Launcher.tsx",
   terminal: "src/features/terminal/TermWindow.tsx",
 };
-// Compact solo importa `EnvBadge` (sin comandos) de ServerPanel; seguir ese import
-// le atribuiría todo el panel de servidores.
-const CUT: Record<string, string[]> = { compact: ["src/features/servers/ServerPanel.tsx"] };
 
 function resolve(from: string, spec: string): string | null {
   if (!spec.startsWith(".")) return null;
@@ -22,13 +19,13 @@ function resolve(from: string, spec: string): string | null {
   return null;
 }
 
-function usedCommands(root: string, cut: string[]): Set<string> {
+function usedCommands(root: string): Set<string> {
   const seen = new Set<string>();
   const used = new Set<string>();
   const stack = [root, "src/i18n/index.ts"];
   while (stack.length) {
     const f = stack.pop()!;
-    if (seen.has(f) || cut.includes(f) || f.startsWith("src/bindings")) continue;
+    if (seen.has(f) || f.startsWith("src/bindings")) continue;
     seen.add(f);
     const src = readFileSync(f, "utf8");
     for (const m of src.matchAll(/commands\s*\.\s*(\w+)/g)) used.add(m[1]);
@@ -47,7 +44,7 @@ for (const [win, root] of Object.entries(VIEWS)) {
   test(`capability ${win}: concede cada comando que usa la ventana`, () => {
     const cap = JSON.parse(readFileSync(`src-tauri/capabilities/${win}.json`, "utf8"));
     const granted = new Set<string>(cap.permissions);
-    const used = usedCommands(root, CUT[win] ?? []);
+    const used = usedCommands(root);
     assert.ok(used.size > 0);
     const missing = [...used].map(permission).filter((p) => !granted.has(p));
     assert.deepEqual(missing, []);

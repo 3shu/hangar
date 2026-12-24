@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { commands } from "../../bindings";
 import { errorText, t } from "../../i18n";
+import { profileLabel } from "../vpn/policy";
 import { search } from "./search";
 
 type Kind = "server" | "repo" | "action";
@@ -11,9 +12,6 @@ interface Item {
   label: string;
   run: () => Promise<unknown>;
 }
-
-// `mi-vpn-1734000000000` → `mi-vpn`.
-const profileLabel = (id: string) => id.replace(/-\d+$/, "");
 
 /** Servidores, proyectos y acciones del momento. */
 async function load(): Promise<Item[]> {

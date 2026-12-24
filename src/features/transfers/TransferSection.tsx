@@ -1,59 +1,23 @@
-import { useCallback, useEffect, useState } from "react";
-import {
-  commands,
-  events,
-  type AppError,
-  type Direction,
-  type Progress,
-  type TransferInput,
-  type Transfer_Serialize,
-} from "../../bindings";
+import { useEffect, useState } from "react";
+import { commands, type AppError, type Direction, type TransferInput } from "../../bindings";
 import { describeMsg, errorText, t } from "../../i18n";
 import { describeTransfer, formatBytes } from "./format";
-
+import type { TransfersData } from "./useTransfers";
 
 /** Transferencias rsync del servidor seleccionado (spec 7.5): lanzar, progreso,
  *  cancelar e historial. */
-export function TransferSection({ serverId }: { serverId: number }) {
-  const [list, setList] = useState<Transfer_Serialize[]>([]);
-  const [progress, setProgress] = useState(new Map<number, Progress>());
+export function TransferSection({ serverId, data }: { serverId: number; data: TransfersData }) {
+  const list = data.transfers.filter((x) => x.serverId === serverId);
   const [form, setForm] = useState<{ direction: Direction; localPath: string; remotePath: string } | null>(null);
   // Mensaje de NeedsConfirmation (Production): repetir con `confirmed`.
   const [confirm, setConfirm] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
-    try {
-      setList((await commands.transferList()).filter((x) => x.serverId === serverId));
-    } catch (e) {
-      setNotice(t.error(errorText(e)));
-    }
-  }, [serverId]);
-
   useEffect(() => {
     setForm(null);
     setConfirm(null);
     setNotice(null);
-    refresh();
-  }, [refresh]);
-
-  useEffect(() => {
-    const offP = events.transferProgress.listen(({ payload }) =>
-      setProgress((m) => new Map(m).set(payload.id, payload.progress)),
-    );
-    const offF = events.transferFinished.listen(({ payload }) => {
-      setProgress((m) => {
-        const n = new Map(m);
-        n.delete(payload.id);
-        return n;
-      });
-      refresh();
-    });
-    return () => {
-      offP.then((f) => f());
-      offF.then((f) => f());
-    };
-  }, [refresh]);
+  }, [serverId]);
 
   const start = async (confirmed: boolean) => {
     if (!form) return;
@@ -68,7 +32,7 @@ export function TransferSection({ serverId }: { serverId: number }) {
     try {
       await commands.transferStart(input, confirmed);
       setForm(null);
-      await refresh();
+      await data.refresh();
     } catch (e) {
       const err = e as Partial<AppError>;
       if (err.kind === "NeedsConfirmation") setConfirm(errorText(e));
@@ -159,7 +123,7 @@ export function TransferSection({ serverId }: { serverId: number }) {
       <ul>
         {list.length === 0 && <li className="empty">{t.transferNone}</li>}
         {list.map((x) => {
-          const p = progress.get(x.id);
+          const p = data.progress.get(x.id);
           return (
             <li key={x.id}>
               <div className="tunnel-head">
@@ -189,7 +153,7 @@ export function TransferSection({ serverId }: { serverId: number }) {
           );
         })}
       </ul>
-      {notice && <p className="notice">{notice}</p>}
+      {(notice ?? data.error) && <p className="notice">{notice ?? t.error(data.error!)}</p>}
     </section>
   );
 }
